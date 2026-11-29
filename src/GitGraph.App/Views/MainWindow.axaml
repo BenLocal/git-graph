@@ -259,6 +259,16 @@
                       ToolTip.Tip="{Binding Tips[TogglePanel], Source={x:Static svc:ShortcutService.Instance}}">
           <LucideIcon Kind="PanelBottom" Size="15" />
         </ToggleButton>
+        <!-- The ShadUI title bar is hidden, so this bar carries the window buttons (macOS hides it and uses traffic lights) -->
+        <Button Classes="ghost" Padding="5" Margin="8,0,0,0" Click="OnMinimize" ToolTip.Tip="Minimize">
+          <LucideIcon Kind="Minus" Size="15" />
+        </Button>
+        <Button Classes="ghost" Padding="5" Click="OnToggleMaximize" ToolTip.Tip="Maximize or restore">
+          <LucideIcon Kind="Square" Size="13" />
+        </Button>
+        <Button Classes="ghost" Padding="5" Click="OnExit" ToolTip.Tip="Close">
+          <LucideIcon Kind="X" Size="15" />
+        </Button>
       </StackPanel>
     </Grid>
   </Border>

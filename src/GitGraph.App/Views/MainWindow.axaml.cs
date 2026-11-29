@@ -142,10 +142,17 @@ public partial class MainWindow : ShadUI.Window, IDialogService
         if (sender is not Visual source || !e.GetCurrentPoint(source).Properties.IsLeftButtonPressed) return;
         if ((e.Source as Visual)?.GetSelfAndVisualAncestors().Any(v => v is MenuItem or Button or ListBoxItem) == true) return;
         if (e.ClickCount == 2)
-            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            ToggleMaximize();
         else
             BeginMoveDrag(e);
     }
+
+    private void ToggleMaximize() =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void OnMinimize(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnToggleMaximize(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ToggleMaximize();
 
     // Double-clicking a preview tab keeps it open.
     private void OnTabDoubleTapped(object? sender, TappedEventArgs e)
