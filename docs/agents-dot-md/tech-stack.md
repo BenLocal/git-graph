@@ -37,6 +37,7 @@ Structure and design trade-offs are in `architecture.md`.
 - With compiled bindings, style setters that bind to the data context use `{ReflectionBinding}`. Properties a style should control must not get a local value in the template, because local values take precedence over styles.
 - One control type per Avalonia style selector; multi-type selectors like `Grid.x, Border.x` trigger AVLN2000.
 - Colors and fonts come only from resources in `Styles/Tokens.axaml`. A new color that differs between dark and light needs an entry in both ThemeDictionaries.
+- Rows of long virtualized lists (the commit list) are rebuilt and restyled every time they scroll into view, so keep their templates small: text in `ctl:RowText` with its font and colour set directly (app `TextBlock` styles don't reach it), and parts that rarely show built from a nullable value through a `ContentControl` instead of hidden with `IsVisible`. Measure a template change by scrolling a large repository (see `docs/memory/known-pitfalls.md`).
 - Animations: style transitions (`BrushTransition`, `TransformOperationsTransition`) of 100–200 ms, or `Motion.FadeIn` from code. Never loop an animation or animate layout sizes; check `Motion.Enabled` in new code-driven animations.
 - Code comments are in English, matching the existing code.
 
