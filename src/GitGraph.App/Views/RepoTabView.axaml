@@ -298,21 +298,26 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <!-- Review comments on the commit's diff -->
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="3" Margin="8,0,8,0" VerticalAlignment="Center"
-                            IsVisible="{Binding HasComments}" ToolTip.Tip="{Binding CommentTip}">
-                  <LucideIcon Kind="MessageSquareText" Size="12" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                  <TextBlock Classes="muted small" Text="{Binding CommentCount}" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock Classes="subject" Text="{Binding Subject}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           ToolTip.Tip="{Binding Tooltip}" />
+                <ContentControl DockPanel.Dock="Right" Content="{Binding CommentMarker}" IsVisible="{Binding CommentMarker, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <ContentControl.DataTemplates>
+                    <DataTemplate x:DataType="vm:CommitRowViewModel">
+                      <StackPanel Orientation="Horizontal" Spacing="3" Margin="8,0,8,0" VerticalAlignment="Center" ToolTip.Tip="{Binding CommentTip}">
+                        <LucideIcon Kind="MessageSquareText" Size="12" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                        <ctl:RowText Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Text="{Binding CommentCount}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ContentControl.DataTemplates>
+                </ContentControl>
+                <ctl:RowText Classes="subject" Text="{Binding Subject}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding Tooltip}" />
               </DockPanel>
 
-              <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding DateText}" VerticalAlignment="Center" />
+              <ctl:RowText Grid.Column="2" Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Text="{Binding DateText}" VerticalAlignment="Center" />
               <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="0,0,10,0">
                 <ctl:Avatar Email="{Binding AuthorEmail}" AuthorName="{Binding Author}" Width="18" Height="18" VerticalAlignment="Center" />
-                <TextBlock Classes="muted small" Text="{Binding Author}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="118" />
+                <ctl:RowText Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Text="{Binding Author}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="118" />
               </StackPanel>
-              <TextBlock Grid.Column="4" Classes="mono muted" Text="{Binding ShortHash}" VerticalAlignment="Center" />
+              <ctl:RowText Grid.Column="4" FontFamily="{StaticResource CodeFont}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource MutedBrush}" Text="{Binding ShortHash}" VerticalAlignment="Center" />
             </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>

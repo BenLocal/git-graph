@@ -887,17 +887,17 @@
   <Style Selector="Grid.commit">
     <Setter Property="Background" Value="Transparent" />
   </Style>
-  <Style Selector="Grid.commit TextBlock.subject">
+  <Style Selector="Grid.commit ctl|RowText.subject">
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
-  <Style Selector="Grid.commit.uncommitted TextBlock.subject">
+  <Style Selector="Grid.commit.uncommitted ctl|RowText.subject">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="FontStyle" Value="Italic" />
   </Style>
-  <Style Selector="Grid.commit.stash TextBlock.subject">
+  <Style Selector="Grid.commit.stash ctl|RowText.subject">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
-  <Style Selector="Grid.commit.match TextBlock.subject">
+  <Style Selector="Grid.commit.match ctl|RowText.subject">
     <Setter Property="Foreground" Value="{DynamicResource SignalBrush}" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>

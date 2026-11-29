@@ -62,10 +62,14 @@ public partial class CommitRowViewModel : ObservableObject
 
     /// <summary>Review comments on the commit's diff.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasComments), nameof(CommentTip))]
+    [NotifyPropertyChangedFor(nameof(CommentMarker), nameof(CommentTip))]
     private int _commentCount;
 
-    public bool HasComments => CommentCount > 0;
+    /// <summary>
+    /// The row itself while it has comments, otherwise null: the row's comment marker is built only from a non-null
+    /// value, so the many rows without comments don't build and style a hidden one each time they scroll into view.
+    /// </summary>
+    public CommitRowViewModel? CommentMarker => CommentCount > 0 ? this : null;
     public string CommentTip => CommentCount == 1 ? "1 comment on this commit's changes" : $"{CommentCount} comments on this commit's changes";
 
     /// <summary>Faded because another branch is highlighted.</summary>
