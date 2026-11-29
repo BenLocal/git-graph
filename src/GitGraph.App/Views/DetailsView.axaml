@@ -89,17 +89,18 @@
                             IsVisible="{Binding HashText, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </ContextMenu>
               </StackPanel.ContextMenu>
-              <!-- The copy button follows the subject's last word, wherever it wraps -->
-              <SelectableTextBlock FontWeight="SemiBold" FontSize="{DynamicResource FontSizeTitle}" TextWrapping="Wrap">
-                <Run Text="{Binding Heading}" />
-                <InlineUIContainer BaselineAlignment="Center">
-                  <Button Classes="ghost" Padding="5" Margin="6,0,0,0" RenderTransform="translate(0px, 3px)"
-                          Command="{Binding CopyMessageCommand}" ToolTip.Tip="Copy message"
-                          IsVisible="{Binding HashText, Converter={x:Static ObjectConverters.IsNotNull}}">
-                    <LucideIcon Kind="Copy" Size="14" />
-                  </Button>
-                </InlineUIContainer>
-              </SelectableTextBlock>
+              <!-- The copy button sits beside the subject, not in an InlineUIContainer: the text block measures embedded
+                   controls during the render pass, and a button restyled there crashes the app ("Visual was invalidated
+                   during the render pass") -->
+              <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
+                <SelectableTextBlock FontWeight="SemiBold" FontSize="{DynamicResource FontSizeTitle}" TextWrapping="Wrap"
+                                     VerticalAlignment="Center" Text="{Binding Heading}" />
+                <Button Grid.Column="1" Classes="ghost" Padding="5" Margin="6,0,0,0" VerticalAlignment="Top"
+                        Command="{Binding CopyMessageCommand}" ToolTip.Tip="Copy message"
+                        IsVisible="{Binding HashText, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <LucideIcon Kind="Copy" Size="14" />
+                </Button>
+              </Grid>
               <TextBlock Classes="muted" Text="{Binding RangeText}" TextWrapping="Wrap"
                          IsVisible="{Binding RangeText, Converter={x:Static ObjectConverters.IsNotNull}}" />
               <shadui:Card HasShadow="False" Padding="14,12"
