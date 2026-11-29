@@ -472,6 +472,14 @@ public partial class RepoTabViewModel : TabViewModel
             rows.Add(row);
         }
 
+        // The next page keeps every row above it as it was (the layout of a row depends only on the rows before it):
+        // add the new rows to the list instead of replacing it, so the rows on screen aren't rebuilt.
+        if (Rows.Count > 0 && rows.Count > Rows.Count && Rows.Select((r, i) => SameRow(r, rows[i])).All(same => same))
+        {
+            foreach (var row in rows.Skip(Rows.Count)) Rows.Add(row);
+            rows = Rows;
+        }
+
         var selectedHash = SelectedRow?.Hash;
         var compareHash = CompareRow?.Hash;
         // A range keeps the commits still listed; it would be lost on every automatic refresh otherwise.
@@ -505,6 +513,16 @@ public partial class RepoTabViewModel : TabViewModel
         _refs = refs;
         ApplyHighlight();
     }
+
+    /// <summary>Whether a rebuilt row shows exactly what the shown one does, so the shown one can stay.</summary>
+    private static bool SameRow(CommitRowViewModel a, CommitRowViewModel b) =>
+        a.Hash == b.Hash && a.Subject == b.Subject && a.IsHead == b.IsHead && a.IsUncommitted == b.IsUncommitted
+        && a.Stash == b.Stash
+        && a.Graph.NodeLane == b.Graph.NodeLane && a.Graph.NodeColor == b.Graph.NodeColor && a.Graph.LaneCount == b.Graph.LaneCount
+        && a.Graph.IsMerge == b.Graph.IsMerge && a.Graph.NodeDashed == b.Graph.NodeDashed && a.Graph.Segments.SequenceEqual(b.Graph.Segments)
+        && a.Badges.Count == b.Badges.Count
+        && a.Badges.Zip(b.Badges).All(p => p.First.Kind == p.Second.Kind && p.First.Text == p.Second.Text && p.First.Ref == p.Second.Ref
+            && p.First.IsCurrent == p.Second.IsCurrent && p.First.LaneBrush == p.Second.LaneBrush && p.First.Remotes.SequenceEqual(p.Second.Remotes));
 
     private void UpdateBranchOptions(List<GitRef> refs)
     {
