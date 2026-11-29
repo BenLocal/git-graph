@@ -25,6 +25,7 @@ public partial class CompareView : UserControl
     // The side the user is scrolling; the other side's own scroll events are ignored until it has followed.
     private TextEditor? _scrolling;
     private int _scrollToken;
+    private bool _loading;
     private ScrollViewer? _oldScroll, _newScroll;
 
     public CompareView()
@@ -93,8 +94,15 @@ public partial class CompareView : UserControl
         _oldFolds = _newFolds = null;
         if (_vm is null) return;
 
-        _old.Load(_vm.OldLines, _vm.Blocks, _vm.Syntax);
-        _new.Load(_vm.NewLines, _vm.Blocks, _vm.Syntax);
+        // A new document resets the editor's scroll offset before the editor can measure its lines (AvaloniaEdit
+        // throws "Document is null"), so the scroll sync waits until both sides are loaded.
+        _loading = true;
+        try
+        {
+            _old.Load(_vm.OldLines, _vm.Blocks, _vm.Syntax);
+            _new.Load(_vm.NewLines, _vm.Blocks, _vm.Syntax);
+        }
+        finally { _loading = false; }
         OldEditor.VerticalScrollBarVisibility = _vm.NewLines.Count == 0 && _vm.OldLines.Count > 0
             ? Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
             : Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden;
@@ -174,6 +182,7 @@ public partial class CompareView : UserControl
 
     private void OnScrolled(TextEditor source, TextEditor other)
     {
+        if (_loading) return;
         UpdateOverviewViewport();
         if (_scrolling != null && _scrolling != source) return;
         _scrolling = source;

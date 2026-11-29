@@ -1,0 +1,80 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using AvaloniaEdit;
+using GitGraph.App.Services;
+using GitGraph.App.ViewModels;
+using GitGraph.App.Views;
+using GitGraph.Core.Diff;
+using GitGraph.Core.Git;
+
+namespace GitGraph.App.Tests;
+
+/// <summary>The side-by-side diff view as it moves from one file's diff to the next.</summary>
+public sealed class CompareViewTests
+{
+    private static HeadlessUnitTestSession Ui => TerminalTestApp.Ui;
+
+    private static FullDiffViewModel Build(int lines, string changed)
+    {
+        var old = Enumerable.Range(1, lines).Select(i => $"line {i}").ToList();
+        var @new = old.ToList();
+        @new[lines / 2] = changed;
+        var diff = TextDiff.Build(string.Join('\n', old) + "\n", string.Join('\n', @new) + "\n");
+        return new FullDiffViewModel(new FileChange(ChangeKind.Modified, "a.txt", null, 1, 1), "a → b", diff, DiffSyntax.Empty, null, new FakeHost(), "/a.txt");
+    }
+
+    /// <summary>
+    /// Swapping an editor's document resets its scroll offset before the editor can measure lines, and the scroll
+    /// sync used to measure it then ("Document is null"): picking another file after scrolling a diff crashed the app.
+    /// </summary>
+    [Fact]
+    public Task Another_diff_loads_after_scrolling_the_current_one() => Ui.Dispatch(() =>
+    {
+        var first = Build(300, "first");
+        first.ExpandAllCommand.Execute(null);
+        var view = new CompareView { DataContext = first };
+        var window = new Window { Width = 900, Height = 400, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var oldEditor = view.FindControl<TextEditor>("OldEditor")!;
+            var newEditor = view.FindControl<TextEditor>("NewEditor")!;
+            var scroll = newEditor.GetVisualDescendants().OfType<ScrollViewer>().First();
+            scroll.Offset = scroll.Offset.WithY(2000);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(oldEditor.TextArea.TextView.VerticalOffset > 0);
+
+            view.DataContext = Build(200, "second");
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Contains("second", newEditor.Document.Text);
+            Assert.Equal(200, oldEditor.Document.LineCount);
+        }
+        finally { window.Close(); }
+        return true;
+    }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(60));
+
+    /// <summary>Closing the diff window lets go of its view (see WindowSetup), which also loaded the diff again and crashed.</summary>
+    [Fact]
+    public Task The_diff_window_closes_after_scrolling() => Ui.Dispatch(() =>
+    {
+        var vm = Build(300, "changed");
+        vm.ExpandAllCommand.Execute(null);
+        var window = new DiffWindow { DataContext = vm };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var newEditor = window.GetVisualDescendants().OfType<TextEditor>().Single(e => e.Name == "NewEditor");
+        var scroll = newEditor.GetVisualDescendants().OfType<ScrollViewer>().First();
+        scroll.Offset = scroll.Offset.WithY(2000);
+        Dispatcher.UIThread.RunJobs();
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Null(window.Content);
+        return true;
+    }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(60));
+}
