@@ -22,6 +22,7 @@ public partial class FileHistoryWindow : ShadUI.Window
         InitializeComponent();
         Opened += (_, _) => Motion.FadeIn(Content as Control);
         HistoryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnHistoryScrolled);
+        AddHandler(KeyDownEvent, OnEscapeKeyDown, RoutingStrategies.Tunnel);
 
         _blameMargin = new BlameMargin(row => row.Owner.ShowCommitCommand.Execute(row));
         BlameEditor.TextArea.LeftMargins.Insert(0, _blameMargin);
@@ -68,10 +69,12 @@ public partial class FileHistoryWindow : ShadUI.Window
             BlameEditor.LineNumbersForeground = lnBrush;
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    // On the tunnel, before the blame editor: with text selected, AvaloniaEdit marks Escape handled itself.
+    private void OnEscapeKeyDown(object? sender, KeyEventArgs e)
     {
-        base.OnKeyDown(e);
-        if (!e.Handled && e.Key == Key.Escape) Close();
+        if (e.Key != Key.Escape) return;
+        Close();
+        e.Handled = true;
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
