@@ -379,11 +379,8 @@
         <Border Name="PART_Bg"
                 Background="{TemplateBinding Background}"
                 CornerRadius="{TemplateBinding CornerRadius}">
-          <Border.Transitions>
-            <Transitions>
-              <BrushTransition Property="Background" Duration="0:0:0.12" />
-            </Transitions>
-          </Border.Transitions>
+          <!-- No background transition: opening a repository keeps the UI thread busy for a moment, and the row
+               losing the highlight stayed half-faded and grey until it was done. -->
           <Panel>
             <Border Name="PART_Indicator"
                     Width="2.5" Height="14" CornerRadius="2"
@@ -640,11 +637,7 @@
   <Style Selector="ListBox.tabs ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.12" />
-      </Transitions>
-    </Setter>
+    <!-- No background transition, as for Button.nav: the tab losing the selection stayed grey while the next one loaded. -->
   </Style>
   <Style Selector="ListBox.tabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource HoverWashBrush}" />

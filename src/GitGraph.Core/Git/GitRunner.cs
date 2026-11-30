@@ -22,7 +22,7 @@ public static class GitRunner
 
     public static async Task<GitResult> RunRawAsync(string workDir, IEnumerable<string> args, CancellationToken ct = default)
     {
-        using var proc = Start(workDir, args);
+        using var proc = await StartAsync(workDir, args);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         var stdout = output.ReadToEndAsync(ct);
@@ -34,7 +34,7 @@ public static class GitRunner
     /// <summary>Output as bytes, for file contents that aren't text (images).</summary>
     public static async Task<byte[]> RunBytesAsync(string workDir, IReadOnlyList<string> args, CancellationToken ct = default)
     {
-        using var proc = Start(workDir, args);
+        using var proc = await StartAsync(workDir, args);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         using var buffer = new MemoryStream();
@@ -52,7 +52,7 @@ public static class GitRunner
     /// </summary>
     public static async Task<string> RunBoundedTextAsync(string workDir, IReadOnlyList<string> args, long maxBytes, CancellationToken ct = default)
     {
-        using var proc = Start(workDir, args);
+        using var proc = await StartAsync(workDir, args);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         using var buffer = new MemoryStream();
@@ -110,7 +110,7 @@ public static class GitRunner
     public static async Task ReadLinesAsync(string workDir, IReadOnlyList<string> args, Func<string, bool> onLine,
         CancellationToken ct = default, params int[] okExitCodes)
     {
-        using var proc = Start(workDir, args);
+        using var proc = await StartAsync(workDir, args);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         var stderr = error.ReadToEndAsync(ct);
@@ -136,7 +136,7 @@ public static class GitRunner
     public static async Task<T> RunPipedAsync<T>(string workDir, IReadOnlyList<string> args, string input,
         Func<Stream, CancellationToken, Task<T>> read, CancellationToken ct = default)
     {
-        using var proc = Start(workDir, args, keepInput: true);
+        using var proc = await StartAsync(workDir, args, keepInput: true);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         var stderr = error.ReadToEndAsync(ct);
@@ -174,6 +174,13 @@ public static class GitRunner
             throw;
         }
     }
+
+    /// <summary>
+    /// Starts git on the thread pool: starting a process takes 13–17 ms on macOS, and a repository tab starts
+    /// about fifteen when it opens, which froze the UI for a third of a second when called from the UI thread.
+    /// </summary>
+    private static Task<Process> StartAsync(string workDir, IEnumerable<string> args, bool keepInput = false) =>
+        Task.Run(() => Start(workDir, args, keepInput));
 
     private static Process Start(string workDir, IEnumerable<string> args, bool keepInput = false)
     {
