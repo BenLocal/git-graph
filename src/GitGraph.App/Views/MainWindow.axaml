@@ -273,6 +273,52 @@
     </Grid>
   </Border>
 
+  <!--
+    Status bar, as in VS Code. It also keeps content off the window's bottom edge, where ShadUI lays its resize strip
+    on Linux and macOS (even while maximized), so scrollbars at the bottom of a view stay usable.
+  -->
+  <Border DockPanel.Dock="Bottom" Height="24" Padding="12,0"
+          Background="{DynamicResource FrameBrush}"
+          BorderBrush="{DynamicResource RuleBrush}" BorderThickness="0,1,0,0">
+    <Grid ColumnDefinitions="Auto,*">
+      <!-- The open repository's state: branch, HEAD, upstream, changes, stashes and an operation stopped part-way -->
+      <StackPanel Classes="statusbar" Orientation="Horizontal" Spacing="16"
+                  DataContext="{Binding SelectedWorkspace.SelectedRepoTab}" x:DataType="vm:RepoTabViewModel"
+                  IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+        <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="Current branch">
+          <LucideIcon Kind="GitBranch" Size="12" />
+          <TextBlock Text="{Binding BranchLabel}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="HEAD"
+                    IsVisible="{Binding HeadShortHash, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <LucideIcon Kind="GitCommitHorizontal" Size="12" />
+          <TextBlock Classes="mono" Text="{Binding HeadShortHash}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding SyncTooltip}"
+                    IsVisible="{Binding UpstreamText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <LucideIcon Kind="RefreshCw" Size="12" IsVisible="{Binding FetchError, Converter={x:Static ObjectConverters.IsNull}}" />
+          <LucideIcon Kind="CloudAlert" Size="12" IsVisible="{Binding FetchError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Text="{Binding UpstreamText}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="Uncommitted changes in the working tree" IsVisible="{Binding HasUncommitted}">
+          <LucideIcon Kind="FilePen" Size="12" />
+          <TextBlock Text="{Binding UncommittedText}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasStashes}">
+          <LucideIcon Kind="Archive" Size="12" />
+          <TextBlock Text="{Binding StashText}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding OperationText}" IsVisible="{Binding HasOperation}">
+          <LucideIcon Kind="TriangleAlert" Size="12" Foreground="{DynamicResource SignalBrush}" />
+          <TextBlock Text="{Binding OperationLabel}" />
+        </StackPanel>
+      </StackPanel>
+      <TextBlock Grid.Column="1" Classes="small muted" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="16,0,0,0"
+                 TextTrimming="LeadingCharacterEllipsis"
+                 Text="{Binding SelectedWorkspace.SelectedTab.Path, FallbackValue=''}" />
+    </Grid>
+  </Border>
+
   <Grid ColumnDefinitions="Auto,Auto,*">
     <!-- The sidebar; when it's hidden and nothing is open, the empty page offers to bring it back. -->
     <Panel x:Name="SidebarHost" Grid.Column="0" Grid.ColumnSpan="2" IsVisible="{Binding ShowSidebar}">

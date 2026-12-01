@@ -306,7 +306,7 @@ public partial class RepoTabViewModel
 
     /// <summary>A merge, cherry-pick, revert or rebase waiting to be continued or aborted.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasOperation), nameof(OperationText))]
+    [NotifyPropertyChangedFor(nameof(HasOperation), nameof(OperationText), nameof(OperationLabel))]
     private GitOperation? _operation;
 
     // After an operation stops, the uncommitted changes (with the conflicts) are selected once the graph reloads.
@@ -320,6 +320,9 @@ public partial class RepoTabViewModel
         var op => $"{OperationName(op.Value) switch { var n => char.ToUpperInvariant(n[0]) + n[1..] }} in progress. Resolve the conflicts "
             + "(under Merge conflicts in the uncommitted changes), stage the files, then continue. Or abort to go back to where you were.",
     };
+
+    /// <summary>"Rebase in progress", for the status bar.</summary>
+    public string OperationLabel => Operation is { } op ? $"{OperationName(op) switch { var n => char.ToUpperInvariant(n[0]) + n[1..] }} in progress" : "";
 
     private static string OperationName(GitOperation op) => op switch
     {

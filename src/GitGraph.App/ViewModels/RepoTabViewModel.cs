@@ -25,7 +25,7 @@ public partial class RepoTabViewModel : TabViewModel
     // ---- Pull and push state, like the sync indicator in VS Code's status bar
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SyncCounts), nameof(SyncTooltip), nameof(ShowSync), nameof(CanPublish), nameof(IsInSync))]
+    [NotifyPropertyChangedFor(nameof(SyncCounts), nameof(SyncTooltip), nameof(ShowSync), nameof(CanPublish), nameof(IsInSync), nameof(UpstreamText))]
     private SyncStatus? _sync;
 
     [ObservableProperty]
@@ -45,6 +45,37 @@ public partial class RepoTabViewModel : TabViewModel
     public bool ShowSync => Sync is { HasRemote: true, Branch: not null };
     public bool CanPublish => Sync?.CanPublish == true;
     public bool IsInSync => ShowSync && !CanPublish && SyncCounts.Length == 0;
+
+    // ---- The window's status bar, as in VS Code
+
+    /// <summary>HEAD's abbreviated hash; null before the first commit.</summary>
+    [ObservableProperty]
+    private string? _headShortHash;
+
+    /// <summary>Changed and untracked paths in the working tree.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUncommitted), nameof(UncommittedText))]
+    private int _uncommittedCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStashes), nameof(StashText))]
+    private int _stashCount;
+
+    public bool HasUncommitted => UncommittedCount > 0;
+    public string UncommittedText => UncommittedCount == 1 ? "1 change" : $"{UncommittedCount} changes";
+    public bool HasStashes => StashCount > 0;
+    public string StashText => StashCount == 1 ? "1 stash" : $"{StashCount} stashes";
+
+    /// <summary>Where the branch pulls from and pushes to, with what is waiting either way.</summary>
+    public string UpstreamText => Sync switch
+    {
+        null => "",
+        { HasRemote: false } => "No remote",
+        { Branch: null } => "",
+        { Upstream: null } => "Not published",
+        var s when SyncCounts.Length == 0 => s.Upstream,
+        var s => $"{s.Upstream}  {SyncCounts}",
+    };
 
     private readonly GitRepository _repo;
     private readonly List<FileSystemWatcher> _watchers = [];
@@ -327,6 +358,7 @@ public partial class RepoTabViewModel : TabViewModel
             _worktrees = wtTask.Result;
             _headBranch = head.Branch;
             _headHash = head.Hash;
+            HeadShortHash = head.Hash?[..7];
             OnPropertyChanged(nameof(RepoCustomCommands));
             Sync = syncTask.Result;
             // Contributor numbers only change when HEAD moves; reading them is a full log, so not on every refresh.
@@ -340,10 +372,12 @@ public partial class RepoTabViewModel : TabViewModel
             BranchLabel = head.Branch ?? (head.Hash is { } h ? $"detached at {h[..7]}" : "no commits yet");
             UpdateBranchOptions(refsTask.Result);
             _stashes = stashTask.Result;
+            StashCount = _stashes.Count;
             Operation = opTask.Result;
             // Most refreshes (a file saved, the window focused, a fetch that found nothing) read exactly what is shown.
             var (uncommitted, untracked) = countTask.Result;
             _untracked = untracked;
+            UncommittedCount = uncommitted;
             _lastRefresh = DateTime.UtcNow;
             // Comments change without changing the rows (made in the details, or fetched), so they aren't in the signature.
             _commentCounts = commentsTask.Result;
