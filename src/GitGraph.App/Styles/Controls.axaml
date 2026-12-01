@@ -525,11 +525,18 @@
   </Style>
   <Style Selector="ContextMenu">
     <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Background" Value="{DynamicResource OverlayBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ControlEdgeBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="4" />
   </Style>
   <Style Selector="MenuFlyoutPresenter">
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="Background" Value="{DynamicResource OverlayBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource RuleBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ControlEdgeBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="4" />
@@ -537,7 +544,11 @@
   <Style Selector="MenuItem">
     <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
     <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector="MenuItem[IsVisible=True] /template/ Border#HoverBackground">
+    <Setter Property="Background" Value="{DynamicResource HoverWashBrush}" />
   </Style>
   <Style Selector="MenuItem /template/ AccessText">
     <Setter Property="FontWeight" Value="Normal" />
@@ -548,6 +559,12 @@
   <Style Selector="Separator">
     <Setter Property="Background" Value="{DynamicResource RuleBrush}" />
   </Style>
+  <Style Selector="MenuFlyoutPresenter Separator">
+    <Setter Property="Background" Value="{DynamicResource TabDividerBrush}" />
+  </Style>
+  <Style Selector="ContextMenu Separator">
+    <Setter Property="Background" Value="{DynamicResource TabDividerBrush}" />
+  </Style>
   <!-- Actions that destroy work (drop, delete, hard reset, discard) read in Primer's danger red, on a red wash on hover -->
   <Style Selector="MenuItem.danger">
     <Setter Property="Foreground" Value="{DynamicResource DelFgBrush}" />
@@ -555,17 +572,14 @@
   <Style Selector="MenuItem.danger:pointerover /template/ ContentPresenter#PART_HeaderPresenter">
     <Setter Property="Foreground" Value="{DynamicResource DelFgBrush}" />
   </Style>
-  <Style Selector="MenuItem.danger:pointerover /template/ Border#PART_LayoutRoot">
-    <Setter Property="Background" Value="{DynamicResource DelBgBrush}" />
-  </Style>
-  <Style Selector="MenuItem.danger:selected /template/ Border#PART_LayoutRoot">
+  <Style Selector="MenuItem.danger[IsVisible=True] /template/ Border#HoverBackground">
     <Setter Property="Background" Value="{DynamicResource DelBgBrush}" />
   </Style>
   <!-- Tooltips: high-contrast overlay surface -->
   <Style Selector="ToolTip">
     <Setter Property="Background" Value="{DynamicResource OverlayBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource RuleBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ControlEdgeBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="8,5" />
@@ -928,13 +942,14 @@
     <Setter Property="Background" Value="{ReflectionBinding LaneBrush}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="Border.badge TextBlock">
+  <!-- Keep badge text selectors scoped to the pill's own TextBlocks so they don't leak into its ContextFlyout/ToolTip (AccessText is a TextBlock). -->
+  <Style Selector="Border.badge > StackPanel > TextBlock.name">
     <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource OnLaneBrush}" />
   </Style>
-  <Style Selector="Border.badge.current TextBlock.name">
+  <Style Selector="Border.badge.current > StackPanel > TextBlock.name">
     <Setter Property="FontWeight" Value="Bold" />
   </Style>
   <Style Selector="Border.badge Border.refblock">
@@ -951,15 +966,18 @@
     <Setter Property="BorderBrush" Value="#59000000" />
     <Setter Property="Padding" Value="5,0" />
   </Style>
-  <Style Selector="Border.badge Border.remote TextBlock">
+  <Style Selector="Border.badge Border.remote > TextBlock">
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
     <Setter Property="FontStyle" Value="Italic" />
     <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource OnLaneBrush}" />
     <Setter Property="Opacity" Value="0.8" />
   </Style>
   <Style Selector="Border.badge.wt">
     <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
   </Style>
-  <Style Selector="Border.badge.wt TextBlock">
+  <Style Selector="Border.badge.wt > StackPanel > TextBlock.name">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="FontWeight" Value="Normal" />
   </Style>
@@ -970,7 +988,7 @@
   <Style Selector="Border.badge.stash">
     <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
   </Style>
-  <Style Selector="Border.badge.stash TextBlock">
+  <Style Selector="Border.badge.stash > StackPanel > TextBlock.name">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="FontWeight" Value="Normal" />
   </Style>

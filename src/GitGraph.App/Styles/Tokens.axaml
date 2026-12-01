@@ -69,7 +69,7 @@
       <Color x:Key="ButtonColor">#24221F</Color>
       <Color x:Key="ButtonHoverColor">#2E2C28</Color>
       <!-- Menus and other overlays -->
-      <Color x:Key="OverlayColor">#1F1E1B</Color>
+      <Color x:Key="OverlayColor">#2B2926</Color>
       <!-- Tooltips -->
       <Color x:Key="TooltipColor">#2E2C28</Color>
       <Color x:Key="OnTooltipColor">#ECEAE4</Color>
@@ -175,6 +175,7 @@
   <SolidColorBrush x:Key="ButtonBrush" Color="{DynamicResource ButtonColor}" />
   <SolidColorBrush x:Key="ButtonHoverBrush" Color="{DynamicResource ButtonHoverColor}" />
   <SolidColorBrush x:Key="OverlayBrush" Color="{DynamicResource OverlayColor}" />
+  <SolidColorBrush x:Key="ControlEdgeBrush" Color="{DynamicResource ControlEdgeColor}" />
   <SolidColorBrush x:Key="FolderIconBrush" Color="{DynamicResource FolderIconColor}" />
 
   <!--
@@ -183,7 +184,7 @@
     dividers and muted shortcuts. These replace Fluent's resources of the same keys, which its templates read directly.
   -->
   <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="{DynamicResource OverlayColor}" />
-  <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="{DynamicResource RuleColor}" />
+  <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="{DynamicResource ControlEdgeColor}" />
   <Thickness x:Key="MenuFlyoutPresenterBorderThemeThickness">1</Thickness>
   <Thickness x:Key="MenuFlyoutPresenterThemePadding">4</Thickness>
   <Thickness x:Key="MenuFlyoutItemThemePadding">10,6,10,6</Thickness>

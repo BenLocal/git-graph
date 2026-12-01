@@ -41,7 +41,7 @@ All colors are defined in `src/GitGraph.App/Styles/Tokens.axaml` under `Dark` an
 | `PrimaryHoverColor` | `#E28567` | `#B85636` | Primary CTA hover fill |
 | `TabFillColor` | `#2A2723` | `#EAE5DB` | Active pill tab & active sidebar item fill |
 | `HoverWashColor` | `#18ECEAE4` | `#121A1917` | Pointer-over row/button tint |
-| `OverlayColor` | `#1F1E1B` | `#FAF9F5` | Context menus & flyout surfaces |
+| `OverlayColor` | `#2B2926` | `#FAF9F5` | Context menus & flyout surfaces |
 
 ### 2.3 Git & Diff Semantic Tokens
 
@@ -116,7 +116,7 @@ All colors are defined in `src/GitGraph.App/Styles/Tokens.axaml` under `Dark` an
 - **Height**: Locked to `30 px` (`Height="30"`, `MinHeight="30"`, `shadui:ControlAssist.Height="30"`, `shadui:ControlAssist.MinHeight="30"`) for single-line `TextBox[AcceptsReturn=False]` and `ComboBox`. Multi-line `TextBox` (`AcceptsReturn="True"`) grows freely from `MinHeight="30"`.
 
 ### 5.5 Context Menus (`MenuFlyoutPresenter` & `ContextMenu`)
-- `OverlayBrush` fill, `1 px` `RuleBrush` border, `8 px` corner radius, `4 px` padding, and `FontWeight="Normal"` across all `MenuItem` and `AccessText` templates.
+- `OverlayBrush` fill, `1 px` `ControlEdgeBrush` border, `8 px` corner radius, `4 px` padding, and `FontWeight="Normal"` across all `MenuItem` and `AccessText` templates.
 
 ---
 
