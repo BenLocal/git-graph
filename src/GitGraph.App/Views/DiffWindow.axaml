@@ -10,16 +10,14 @@
                Title="{Binding Path, StringFormat='{}{0} – Git Graph'}"
                Icon="/Assets/Icons/gitgraph-256.png"
                Width="1280" Height="800" MinWidth="640" MinHeight="400"
-               IsTitleBarVisible="True" TitleFontSize="13"
-               ShowBottomBorder="True" SaveWindowState="False" EnableTrafficLightPositioning="True" TrafficLightOffset="6,6"
+               IsTitleBarVisible="False"
+               ShowBottomBorder="False" SaveWindowState="False" EnableTrafficLightPositioning="True" TrafficLightOffset="6,6"
                WindowState="Maximized" WindowStartupLocation="CenterOwner"
                Background="{DynamicResource CanvasBrush}">
-  <shadui:Window.LogoContent>
-    <Image Source="/Assets/Icons/gitgraph-128.png" Width="16" Height="16" Margin="4,0,2,0" />
-  </shadui:Window.LogoContent>
   <Grid RowDefinitions="Auto,Auto,*,Auto">
-    <!-- File and range -->
-    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource RuleBrush}" BorderThickness="0,0,0,1" Padding="20,10,10,10">
+    <!-- File, range and window chrome (ShadUI's title bar is hidden so this single bar carries drag and window buttons) -->
+    <Border x:Name="HeaderBar" Background="{DynamicResource FrameBrush}" BorderBrush="{DynamicResource RuleBrush}" BorderThickness="0,0,0,1"
+            Padding="16,10,10,10" PointerPressed="OnHeaderPointerPressed">
       <Grid ColumnDefinitions="*,Auto">
         <!-- A long path trims from the left, so the file name stays visible; the full path is in the tooltip. -->
         <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
@@ -81,10 +79,18 @@
               <TextBlock Classes="small" Text="{Binding CommentsTitle}" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <Border Width="1" Background="{DynamicResource RuleBrush}" Margin="4,6" IsVisible="{Binding CanComment}" />
-          <Button Classes="ghost" Click="OnClose" ToolTip.Tip="Close (Esc)">
-            <LucideIcon Kind="X" />
-          </Button>
+          <StackPanel x:Name="WindowButtons" Orientation="Horizontal" Spacing="2" Margin="4,0,0,0" VerticalAlignment="Top">
+            <Border Width="1" Background="{DynamicResource RuleBrush}" Margin="2,6,6,6" />
+            <Button Classes="ghost" Padding="5" Click="OnMinimize" ToolTip.Tip="Minimize">
+              <LucideIcon Kind="Minus" Size="15" />
+            </Button>
+            <Button Classes="ghost" Padding="5" Click="OnToggleMaximize" ToolTip.Tip="Maximize or restore">
+              <LucideIcon Kind="Square" Size="13" />
+            </Button>
+            <Button Classes="ghost" Padding="5" Click="OnClose" ToolTip.Tip="Close (Esc)">
+              <LucideIcon Kind="X" Size="15" />
+            </Button>
+          </StackPanel>
         </StackPanel>
       </Grid>
     </Border>

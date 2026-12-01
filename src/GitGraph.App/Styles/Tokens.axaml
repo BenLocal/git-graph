@@ -26,6 +26,7 @@
     <!-- Claude Code warm charcoal dark -->
     <ResourceDictionary x:Key="Dark">
       <Color x:Key="FrameColor">#141413</Color>
+      <Color x:Key="TitleBarBackgroundColor">#141413</Color>
       <Color x:Key="CanvasColor">#1E1D1B</Color>
       <Color x:Key="SurfaceColor">#1A1917</Color>
       <Color x:Key="RaisedColor">#282623</Color>
@@ -85,6 +86,7 @@
     <!-- Claude Code warm paper light -->
     <ResourceDictionary x:Key="Light">
       <Color x:Key="FrameColor">#F0EDE6</Color>
+      <Color x:Key="TitleBarBackgroundColor">#F0EDE6</Color>
       <Color x:Key="CanvasColor">#FAF9F5</Color>
       <Color x:Key="SurfaceColor">#F5F3EE</Color>
       <Color x:Key="RaisedColor">#ECE8DF</Color>

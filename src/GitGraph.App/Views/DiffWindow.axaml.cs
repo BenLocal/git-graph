@@ -1,6 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using GitGraph.App.Controls;
 using GitGraph.App.Services;
 using GitGraph.App.ViewModels;
@@ -13,6 +16,11 @@ public partial class DiffWindow : ShadUI.Window
     public DiffWindow()
     {
         InitializeComponent();
+        if (OperatingSystem.IsMacOS())
+        {
+            WindowButtons.IsVisible = false;
+            HeaderBar.Padding = new Thickness(78, 10, 10, 10);
+        }
         Opened += (_, _) => Motion.FadeIn(Content as Control);
         // Tunnel, so the keys reach the window before the editors.
         AddHandler(KeyDownEvent, OnShortcutKeyDown, RoutingStrategies.Tunnel);
@@ -44,6 +52,21 @@ public partial class DiffWindow : ShadUI.Window
         else return;
         e.Handled = true;
     }
+
+    private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Visual source || !e.GetCurrentPoint(source).Properties.IsLeftButtonPressed) return;
+        if ((e.Source as Visual)?.GetSelfAndVisualAncestors().Any(v => v is Button or ToggleButton) == true) return;
+        if (e.ClickCount == 2)
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        else
+            BeginMoveDrag(e);
+    }
+
+    private void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnToggleMaximize(object? sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
 }

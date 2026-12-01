@@ -10,13 +10,10 @@
                Title="{Binding Path, StringFormat='{}{0} – History – Git Graph'}"
                Icon="/Assets/Icons/gitgraph-256.png"
                Width="1280" Height="800" MinWidth="640" MinHeight="400"
-               IsTitleBarVisible="True" TitleFontSize="13"
-               ShowBottomBorder="True" SaveWindowState="False" EnableTrafficLightPositioning="True" TrafficLightOffset="6,6"
+               IsTitleBarVisible="False"
+               ShowBottomBorder="False" SaveWindowState="False" EnableTrafficLightPositioning="True" TrafficLightOffset="6,6"
                WindowState="Maximized" WindowStartupLocation="CenterOwner"
                Background="{DynamicResource SurfaceBrush}">
-  <shadui:Window.LogoContent>
-    <Image Source="/Assets/Icons/gitgraph-128.png" Width="16" Height="16" Margin="4,0,2,0" />
-  </shadui:Window.LogoContent>
   <shadui:Window.Resources>
     <!-- Shared by every row: a flyout is built when it opens and takes the row it opened on as its data (see RepoTabView). -->
     <MenuFlyout x:Key="HistoryEntryMenu" x:DataType="vm:FileHistoryRowViewModel">
@@ -24,19 +21,28 @@
     </MenuFlyout>
   </shadui:Window.Resources>
   <Grid RowDefinitions="Auto,*">
-    <!-- The file, and where its blame is taken from -->
-    <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="0,0,0,1" Padding="20,10,10,10">
+    <!-- The file, where its blame is taken from, and window chrome (ShadUI's title bar is hidden so this single bar carries drag and window buttons) -->
+    <Border x:Name="HeaderBar" Background="{DynamicResource FrameBrush}" BorderBrush="{DynamicResource RuleBrush}" BorderThickness="0,0,0,1"
+            Padding="16,10,10,10" PointerPressed="OnHeaderPointerPressed">
       <Grid ColumnDefinitions="Auto,*,Auto">
-        <Button Classes="ghost" Padding="4" Margin="-8,0,4,0" Command="{Binding CopyPathCommand}" ToolTip.Tip="Copy path">
+        <Button Classes="ghost" Padding="4" Margin="-4,0,4,0" Command="{Binding CopyPathCommand}" ToolTip.Tip="Copy path">
           <LucideIcon Kind="Copy" Size="14" />
         </Button>
         <StackPanel Grid.Column="1" Spacing="2">
           <TextBlock Classes="title mono" Text="{Binding Path}" TextTrimming="LeadingCharacterEllipsis" ToolTip.Tip="{Binding Path}" />
           <TextBlock Classes="muted small" Text="{Binding RevText}" />
         </StackPanel>
-        <Button Grid.Column="2" Classes="ghost" Click="OnClose" ToolTip.Tip="Close (Esc)" VerticalAlignment="Top">
-          <LucideIcon Kind="X" />
-        </Button>
+        <StackPanel x:Name="WindowButtons" Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top">
+          <Button Classes="ghost" Padding="5" Click="OnMinimize" ToolTip.Tip="Minimize">
+            <LucideIcon Kind="Minus" Size="15" />
+          </Button>
+          <Button Classes="ghost" Padding="5" Click="OnToggleMaximize" ToolTip.Tip="Maximize or restore">
+            <LucideIcon Kind="Square" Size="13" />
+          </Button>
+          <Button Classes="ghost" Padding="5" Click="OnClose" ToolTip.Tip="Close (Esc)">
+            <LucideIcon Kind="X" Size="15" />
+          </Button>
+        </StackPanel>
       </Grid>
     </Border>
 

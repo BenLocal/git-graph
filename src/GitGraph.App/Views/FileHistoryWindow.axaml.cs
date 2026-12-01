@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
 using GitGraph.App.Controls;
 using GitGraph.App.ViewModels;
@@ -20,6 +22,11 @@ public partial class FileHistoryWindow : ShadUI.Window
     public FileHistoryWindow()
     {
         InitializeComponent();
+        if (OperatingSystem.IsMacOS())
+        {
+            WindowButtons.IsVisible = false;
+            HeaderBar.Padding = new Thickness(78, 10, 10, 10);
+        }
         Opened += (_, _) => Motion.FadeIn(Content as Control);
         HistoryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnHistoryScrolled);
         AddHandler(KeyDownEvent, OnEscapeKeyDown, RoutingStrategies.Tunnel);
@@ -76,6 +83,21 @@ public partial class FileHistoryWindow : ShadUI.Window
         Close();
         e.Handled = true;
     }
+
+    private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Visual source || !e.GetCurrentPoint(source).Properties.IsLeftButtonPressed) return;
+        if ((e.Source as Visual)?.GetSelfAndVisualAncestors().Any(v => v is Button or ToggleButton) == true) return;
+        if (e.ClickCount == 2)
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        else
+            BeginMoveDrag(e);
+    }
+
+    private void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnToggleMaximize(object? sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
 
