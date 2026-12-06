@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
+using GitGraph.App.Services;
 
 namespace GitGraph.App;
 
@@ -8,8 +9,17 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        CrashLog.Install();
         SkipVsyncWaitUnderWayland();
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        try
+        {
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("Main", ex);
+            throw;
+        }
     }
 
     /// <summary>
