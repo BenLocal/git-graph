@@ -18,16 +18,19 @@ public sealed record GitResult(int ExitCode, string StdOut, string StdErr);
 /// </summary>
 public static class GitRunner
 {
+    private const int BinaryProbeSize = 8000;
+
     public static string GitPath { get; set; } = "git";
 
     public static async Task<GitResult> RunRawAsync(string workDir, IEnumerable<string> args, CancellationToken ct = default)
     {
         using var proc = await StartAsync(workDir, args);
+        using var cancellation = StopOnCancellation(proc, ct);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         var stdout = output.ReadToEndAsync(ct);
         var stderr = error.ReadToEndAsync(ct);
-        await WaitAsync(proc, ct);
+        await proc.WaitForExitAsync(ct);
         return new GitResult(proc.ExitCode, await stdout, await stderr);
     }
 
@@ -35,12 +38,13 @@ public static class GitRunner
     public static async Task<byte[]> RunBytesAsync(string workDir, IReadOnlyList<string> args, CancellationToken ct = default)
     {
         using var proc = await StartAsync(workDir, args);
+        using var cancellation = StopOnCancellation(proc, ct);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         using var buffer = new MemoryStream();
         var stdout = output.BaseStream.CopyToAsync(buffer, ct);
         var stderr = error.ReadToEndAsync(ct);
-        await WaitAsync(proc, ct);
+        await proc.WaitForExitAsync(ct);
         await stdout;
         if (proc.ExitCode != 0) throw new GitException((await stderr).Trim(), proc.ExitCode, string.Join(' ', args));
         return buffer.ToArray();
@@ -48,58 +52,42 @@ public static class GitRunner
 
     /// <summary>
     /// Reads UTF-8 text from git stdout up to <paramref name="maxBytes"/>, stopping early and returning
-    /// <c>"\0"</c> if a NUL byte appears in the first 8,000 bytes (git's binary heuristic).
+    /// <c>"\0"</c> if a NUL byte appears within that limit and the first 8,000 bytes (git's binary heuristic).
     /// </summary>
     public static async Task<string> RunBoundedTextAsync(string workDir, IReadOnlyList<string> args, long maxBytes, CancellationToken ct = default)
     {
         using var proc = await StartAsync(workDir, args);
+        using var cancellation = StopOnCancellation(proc, ct);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         using var buffer = new MemoryStream();
         var stderr = error.ReadToEndAsync(ct);
         var chunk = new byte[8192];
-        var sniffed = false;
         var binary = false;
         var tooLarge = false;
         while (true)
         {
             var read = await output.BaseStream.ReadAsync(chunk, ct).ConfigureAwait(false);
             if (read == 0) break;
-            if (buffer.Length + read > maxBytes)
+            var remaining = maxBytes - buffer.Length;
+            var probe = Math.Min(remaining, BinaryProbeSize - buffer.Length);
+            if (probe > 0 && chunk.AsSpan(0, (int)Math.Min(read, probe)).Contains((byte)0))
+            {
+                binary = true;
+                break;
+            }
+            if (read > remaining)
             {
                 tooLarge = true;
-                try { proc.Kill(true); } catch { /* already gone */ }
                 break;
             }
             buffer.Write(chunk, 0, read);
-            if (!sniffed && (buffer.Length >= 8000 || read < chunk.Length))
-            {
-                sniffed = true;
-                var span = buffer.GetBuffer().AsSpan(0, (int)Math.Min(buffer.Length, 8000));
-                if (span.Contains((byte)0))
-                {
-                    binary = true;
-                    try { proc.Kill(true); } catch { /* already gone */ }
-                    break;
-                }
-            }
         }
-        if (!binary && !tooLarge && !sniffed)
-        {
-            var span = buffer.GetBuffer().AsSpan(0, (int)Math.Min(buffer.Length, 8000));
-            if (span.Contains((byte)0)) binary = true;
-        }
-        if (binary)
-        {
-            await WaitAsync(proc, ct).ConfigureAwait(false);
-            return "\0";
-        }
+        if (binary || tooLarge) Stop(proc);
+        await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+        if (binary) return "\0";
         if (tooLarge)
-        {
-            await WaitAsync(proc, ct).ConfigureAwait(false);
             throw new IOException($"File is too large to diff (exceeds {maxBytes / (1024 * 1024)} MB).");
-        }
-        await WaitAsync(proc, ct).ConfigureAwait(false);
         if (proc.ExitCode != 0) throw new GitException((await stderr).Trim(), proc.ExitCode, string.Join(' ', args));
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
@@ -111,6 +99,7 @@ public static class GitRunner
         CancellationToken ct = default, params int[] okExitCodes)
     {
         using var proc = await StartAsync(workDir, args);
+        using var cancellation = StopOnCancellation(proc, ct);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         var stderr = error.ReadToEndAsync(ct);
@@ -120,11 +109,11 @@ public static class GitRunner
             if (!onLine(line))
             {
                 stoppedEarly = true;
-                try { proc.Kill(true); } catch { /* already gone */ }
+                Stop(proc);
                 break;
             }
         }
-        await WaitAsync(proc, ct).ConfigureAwait(false);
+        await proc.WaitForExitAsync(ct).ConfigureAwait(false);
         if (!stoppedEarly && proc.ExitCode != 0 && Array.IndexOf(okExitCodes, proc.ExitCode) < 0)
         {
             var err = (await stderr).Trim();
@@ -137,6 +126,7 @@ public static class GitRunner
         Func<Stream, CancellationToken, Task<T>> read, CancellationToken ct = default)
     {
         using var proc = await StartAsync(workDir, args, keepInput: true);
+        using var cancellation = StopOnCancellation(proc, ct);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         var stderr = error.ReadToEndAsync(ct);
@@ -149,10 +139,10 @@ public static class GitRunner
         }
         catch
         {
-            try { proc.Kill(true); } catch { /* already gone */ }
+            Stop(proc);
             throw;
         }
-        await WaitAsync(proc, ct);
+        await proc.WaitForExitAsync(ct);
         if (proc.ExitCode != 0) throw new GitException((await stderr).Trim(), proc.ExitCode, string.Join(' ', args));
         return result;
     }
@@ -162,17 +152,12 @@ public static class GitRunner
         await using (input) await input.WriteAsync(text.AsMemory(), ct);
     }
 
-    private static async Task WaitAsync(Process proc, CancellationToken ct)
+    private static CancellationTokenRegistration StopOnCancellation(Process proc, CancellationToken ct) =>
+        ct.Register(static state => Stop((Process)state!), proc);
+
+    private static void Stop(Process proc)
     {
-        try
-        {
-            await proc.WaitForExitAsync(ct);
-        }
-        catch (OperationCanceledException)
-        {
-            try { proc.Kill(true); } catch { /* already gone */ }
-            throw;
-        }
+        try { proc.Kill(true); } catch { /* already gone */ }
     }
 
     /// <summary>

@@ -148,11 +148,14 @@ public sealed class WorkspaceSearchTests : IDisposable
     }
 
     [Fact]
-    public async Task Text_search_stops_streaming_at_max_results_across_many_matches()
+    public async Task Text_search_returns_the_requested_prefix_of_the_stream()
     {
-        var lines = string.Join('\n', Enumerable.Range(0, 200).Select(i => $"match line {i}"));
-        Write("many.txt", lines);
-        var hits = await WorkspaceSearch.SearchTextAsync(_repo, "match line", 5);
-        Assert.Equal(5, hits.Count);
+        var lines = Enumerable.Range(0, 200).Select(i => $"match line {i}").ToArray();
+        Write("many.txt", string.Join('\n', lines));
+        foreach (var limit in new[] { 0, 1, 5, 199, 200, 201 })
+        {
+            var hits = await WorkspaceSearch.SearchTextAsync(_repo, "match line", limit);
+            Assert.Equal(lines.Take(limit), hits.Select(hit => hit.LineText));
+        }
     }
 }
