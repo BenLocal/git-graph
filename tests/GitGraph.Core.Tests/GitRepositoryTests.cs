@@ -111,6 +111,42 @@ public sealed class GitRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_commit_position_matches_the_history_prefix_at_every_limit()
+    {
+        var repo = new GitRepository(_repo);
+        Git("checkout", "-q", "--detach", "HEAD~2");
+        Commit("remote.txt", "remote\n", "remote only");
+        var remote = (await repo.GetHeadAsync()).Hash!;
+        Git("update-ref", "refs/remotes/origin/topic", remote);
+        Git("checkout", "-q", "--detach", "main");
+        Commit("detached.txt", "detached\n", "detached HEAD");
+        var head = (await repo.GetHeadAsync()).Hash!;
+        Git("notes", "add", "-m", "metadata");
+        var note = (await GitRunner.RunAsync(_repo, ["rev-parse", "refs/notes/commits"])).Trim();
+        File.AppendAllText(Path.Combine(_repo, "a.txt"), "stashed\n");
+        Git("stash", "push", "-q");
+        var stash = (await GitRunner.RunAsync(_repo, ["rev-parse", "refs/stash"])).Trim();
+
+        var all = (await repo.GetCommitsAsync(100, null, includeRemotes: true)).Select(c => c.Hash).ToArray();
+        Assert.Contains(head, all);
+        Assert.Contains(remote, all);
+        Assert.DoesNotContain(note, all);
+        Assert.DoesNotContain(stash, all);
+        foreach (var includeRemotes in new[] { false, true })
+        {
+            for (var limit = 0; limit <= all.Length; limit++)
+            {
+                var prefix = (await repo.GetCommitsAsync(limit, null, includeRemotes)).Select(c => c.Hash).ToList();
+                foreach (var hash in all.Append(note).Append(stash))
+                {
+                    var index = prefix.IndexOf(hash);
+                    Assert.Equal(index < 0 ? (int?)null : index + 1, await repo.FindCommitPositionAsync(hash, limit, includeRemotes));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task Changes_and_file_diff_for_a_commit()
     {
         var repo = new GitRepository(_repo);

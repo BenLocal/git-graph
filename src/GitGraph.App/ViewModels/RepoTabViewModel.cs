@@ -158,23 +158,52 @@ public partial class RepoTabViewModel : TabViewModel
             Host.ReportError("HEAD isn't in the loaded history. Choose \"All branches\" or the current branch to find it.");
     }
 
-    private async Task<bool> FocusHeadAsync(bool onOpen = false)
+    private async Task<bool> FocusHeadAsync()
     {
         for (var page = 0; !_disposed; page++)
         {
-            if (onOpen && (SelectedRow != null || SelectedBranch?.RefName != null || IsFiltered || LoadError != null))
-                return false;
-            if (Rows.FirstOrDefault(r => r.IsHead) is { } head)
-            {
-                CommitListOffset = null;
-                SelectedRow = head;
-                HeadFocused?.Invoke(head);
-                return true;
-            }
+            if (TryFocusLoadedHead()) return true;
             if (!HasMore || page == HeadSearchExtraPages) break;
             await LoadMore();
         }
         return false;
+    }
+
+    private bool TryFocusLoadedHead()
+    {
+        if (Rows.FirstOrDefault(r => r.IsHead) is not { } head) return false;
+        CommitListOffset = null;
+        SelectedRow = head;
+        HeadFocused?.Invoke(head);
+        return true;
+    }
+
+    private bool CanFocusHeadOnOpen => !_disposed && !IsLoading && SelectedRow is null && SelectedBranch?.RefName is null
+        && !IsFiltered && LoadError is null;
+
+    private async Task FocusHeadOnOpenAsync()
+    {
+        if (!CanFocusHeadOnOpen || _headHash is not { } hash || TryFocusLoadedHead() || !HasMore) return;
+        var limit = _maxCount + PageSize * HeadSearchExtraPages;
+        var ct = _loadCts!.Token;
+        int? position = null;
+        try { position = await _repo.FindCommitPositionAsync(hash, limit, ShowRemotes, ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+        catch (Exception e) when (e is GitException or IOException or System.ComponentModel.Win32Exception)
+        {
+            // A ref can move while probing. Reload the bounded history in that case.
+        }
+        if (ct.IsCancellationRequested || !CanFocusHeadOnOpen) return;
+
+        var nextCount = position is { } found ? (found + PageSize - 1) / PageSize * PageSize : limit;
+        _maxCount = Math.Max(_maxCount, nextCount);
+        await RefreshAsync();
+        if (!CanFocusHeadOnOpen || TryFocusLoadedHead() || !HasMore || _maxCount >= limit) return;
+
+        // HEAD or another ref may have moved between the probe and the refresh.
+        _maxCount = limit;
+        await RefreshAsync();
+        if (CanFocusHeadOnOpen) TryFocusLoadedHead();
     }
 
     /// <summary>Asks the view to bring HEAD's row into the middle of the list.</summary>
@@ -293,7 +322,7 @@ public partial class RepoTabViewModel : TabViewModel
         }
         if (_disposed) return;
         await RefreshAsync();
-        if (_headHash != null) await FocusHeadAsync(onOpen: true);
+        await FocusHeadOnOpenAsync();
     }
 
     partial void OnSelectedRowChanged(CommitRowViewModel? value)

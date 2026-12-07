@@ -79,30 +79,12 @@ public sealed class GitRepository(string path)
         if (filter is { Code: { Length: > 0 } code } && !string.IsNullOrWhiteSpace(code)) args.Add($"-S{code}");
         // Limiting to a path simplifies history; --parents rewrites each commit's parents to the nearest ones shown.
         if (filter is { Path: { Length: > 0 } }) args.Add("--parents");
-        var addedHead = false;
-        if (branches is { Count: > 0 })
-        {
-            args.AddRange(branches);
-            // HEAD keeps the current checkout visible even when the filter names other branches.
-            args.Add("HEAD");
-            addedHead = true;
-        }
-        else
-        {
-            args.Add("--exclude=refs/stash");
-            // Notes (review comments among them) are commits of their own, not part of the project's history.
-            args.Add("--exclude=refs/notes/*");
-            if (!includeRemotes) args.Add("--exclude=refs/remotes/*");
-            args.Add("--all");
-            args.Add("HEAD");
-            addedHead = true;
-        }
-        args.Add("--");
+        AddHistoryRoots(args, branches, includeRemotes);
         if (filter is { Path: { Length: > 0 } path }) args.Add(path);
         var r = await GitRunner.RunRawAsync(Path, args, ct);
         // An unborn HEAD (e.g. git checkout --orphan) fails with bad revision 'HEAD'; retry without HEAD
         // so commits on other branches still appear.
-        if (r.ExitCode != 0 && addedHead && IsMissingHeadError(r.StdErr))
+        if (r.ExitCode != 0 && IsMissingHeadError(r.StdErr))
         {
             args.Remove("HEAD");
             r = await GitRunner.RunRawAsync(Path, args, ct);
@@ -114,6 +96,42 @@ public sealed class GitRepository(string path)
             throw new GitException(r.StdErr.Trim(), r.ExitCode, string.Join(' ', args));
         }
         return GitParsers.ParseLog(r.StdOut);
+    }
+
+    /// <summary>Finds a commit's one-based position in the unfiltered history, stopping at the search limit.</summary>
+    public async Task<int?> FindCommitPositionAsync(string hash, int maxCount, bool includeRemotes, CancellationToken ct = default)
+    {
+        var args = new List<string> { "log", "--date-order", $"--max-count={maxCount}", "--format=%H" };
+        AddHistoryRoots(args, branches: null, includeRemotes);
+        var position = 0;
+        int? found = null;
+        await GitRunner.ReadLinesAsync(Path, args, line =>
+        {
+            position++;
+            if (line != hash) return true;
+            found = position;
+            return false;
+        }, ct);
+        return found;
+    }
+
+    private static void AddHistoryRoots(List<string> args, IReadOnlyList<string>? branches, bool includeRemotes)
+    {
+        if (branches is { Count: > 0 })
+        {
+            args.AddRange(branches);
+        }
+        else
+        {
+            args.Add("--exclude=refs/stash");
+            // Notes (review comments among them) are commits of their own, not part of the project's history.
+            args.Add("--exclude=refs/notes/*");
+            if (!includeRemotes) args.Add("--exclude=refs/remotes/*");
+            args.Add("--all");
+        }
+        // HEAD keeps the current checkout visible even when the filter names other branches.
+        args.Add("HEAD");
+        args.Add("--");
     }
 
     private static bool IsMissingHeadError(string stderr) =>
