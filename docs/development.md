@@ -47,7 +47,7 @@ Run `make` (or `make help`) to list all available targets. Target definitions li
 | `make screenshots` | Render the README screenshots from the demo repositories into `docs/screenshots` |
 | `make deb` | Build the `.deb` package locally |
 | `make tag VERSION=x.y.z` | Run lint and tests, then create annotated tag `vx.y.z` |
-| `make reindex` | Rebuild the generated indexes in `AGENTS.md` and `docs/` |
+| `make reindex` | Rebuild agent indexes when configured |
 
 ## CI & Releases
 
