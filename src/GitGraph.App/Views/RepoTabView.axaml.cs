@@ -36,7 +36,9 @@ public partial class RepoTabView : UserControl
         };
         CommitList.TemplateApplied += (_, _) =>
         {
-            if (CommitList.Scroll is ScrollViewer sv) sv.ScrollChanged += OnCommitsScrolled;
+            if (CommitList.Scroll is not ScrollViewer sv) return;
+            sv.ScrollChanged += OnCommitsScrolled;
+            RestoreTabPosition();
         };
     }
 
@@ -45,7 +47,6 @@ public partial class RepoTabView : UserControl
         if (_main is { ShowDetailsPanel: false } main && CommitList.SelectedItem != null) main.ShowDetailsPanel = true;
     }
 
-    private Vector _lastOffset;
     private bool _restoringScroll;
     private int _scrollVersion;
     private const int LoadAheadRows = 30;
@@ -54,7 +55,7 @@ public partial class RepoTabView : UserControl
     private void OnCommitsScrolled(object? sender, ScrollChangedEventArgs e)
     {
         if (sender is not ScrollViewer sv || DataContext is not RepoTabViewModel vm) return;
-        if (!_restoringScroll) _lastOffset = sv.Offset;
+        if (!_restoringScroll) vm.CommitListOffset = sv.Offset.Y;
         var rowHeight = (double)this.FindResource("RowHeight")!;
         if (vm.HasMore && !vm.IsLoading && !vm.LoadMoreCommand.IsRunning
             && sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - LoadAheadRows * rowHeight)
@@ -65,15 +66,16 @@ public partial class RepoTabView : UserControl
     /// Every load rebuilds the rows (a longer page, or a refresh after the repository changed).
     /// The rows above stay the same, so put the list back where the user was reading.
     /// </summary>
-    private void KeepScrollPosition()
+    private void KeepScrollPosition(bool switchingTabs = false)
     {
-        if (CommitList.Scroll is not ScrollViewer sv || _lastOffset.Y <= 0) return;
-        var keep = _lastOffset;
+        if (_tab?.CommitListOffset is not { } keep || (!switchingTabs && keep <= 0) || CommitList.Scroll is not ScrollViewer sv)
+            return;
         var version = ++_scrollVersion;
         _restoringScroll = true;
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (_scrollVersion == version) sv.Offset = keep;
+            if (_scrollVersion != version) return;
+            sv.Offset = sv.Offset.WithY(keep);
             _restoringScroll = false;
         }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
@@ -83,7 +85,8 @@ public partial class RepoTabView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        // A different tab has its own scroll position; don't carry this one over.
+        _scrollVersion++;
+        _restoringScroll = false;
         if (_tab != null)
         {
             _tab.PropertyChanged -= OnTabChanged;
@@ -95,7 +98,6 @@ public partial class RepoTabView : UserControl
             _tab.PropertyChanged += OnTabChanged;
             _tab.HeadFocused += CenterRow;
         }
-        _lastOffset = default;
         if (_details != null) _details.PropertyChanged -= OnDetailsChanged;
         _details = (DataContext as RepoTabViewModel)?.Details;
         if (_details != null)
@@ -105,6 +107,13 @@ public partial class RepoTabView : UserControl
             _details.SyncPanel();
         }
         ApplyPanelLayout();
+        RestoreTabPosition();
+    }
+
+    private void RestoreTabPosition()
+    {
+        if (_tab is { CommitListOffset: null, SelectedRow: { IsHead: true } head }) CenterRow(head);
+        else KeepScrollPosition(switchingTabs: true);
     }
 
     // The panel's visibility is shared app state, toggled from the menu bar; follow it.
@@ -127,15 +136,15 @@ public partial class RepoTabView : UserControl
         if (e.PropertyName == nameof(MainWindowViewModel.ShowDetailsPanel)) _details?.SyncPanel();
     }
 
-    /// <summary>Brings a row to the middle of the list, for Go to HEAD.</summary>
+    /// <summary>Brings the checked-out commit to the middle of the list.</summary>
     private void CenterRow(CommitRowViewModel row)
     {
-        _scrollVersion++;
+        var version = ++_scrollVersion;
         _restoringScroll = false;
         CommitList.ScrollIntoView(row);
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (CommitList.Scroll is not ScrollViewer sv) return;
+            if (_scrollVersion != version || _tab?.SelectedRow != row || CommitList.Scroll is not ScrollViewer sv) return;
             var index = _tab?.Rows.IndexOf(row) ?? -1;
             if (index < 0) return;
             var rowHeight = (double)this.FindResource("RowHeight")!;
@@ -148,7 +157,7 @@ public partial class RepoTabView : UserControl
     {
         if (e.PropertyName is nameof(RepoTabViewModel.SelectedBranch) or nameof(RepoTabViewModel.ShowRemotes) or nameof(RepoTabViewModel.IsFiltered))
         {
-            _lastOffset = default;
+            if (_tab != null) _tab.CommitListOffset = null;
             _scrollVersion++;
             _restoringScroll = false;
         }

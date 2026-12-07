@@ -18,6 +18,7 @@ public sealed record BranchOption(string Label, string? RefName, bool IsRemote)
 public partial class RepoTabViewModel : TabViewModel
 {
     private const int PageSize = 400;
+    private const int HeadSearchExtraPages = 10;
     private const string UncommittedHash = "*uncommitted*";
 
     private readonly WorkspaceViewModel _workspace;
@@ -153,22 +154,33 @@ public partial class RepoTabViewModel : TabViewModel
     private async Task GoToHead()
     {
         ShowStats = false;
-        for (var page = 0; page < 10; page++)
+        if (!await FocusHeadAsync() && !_disposed)
+            Host.ReportError("HEAD isn't in the loaded history. Choose \"All branches\" or the current branch to find it.");
+    }
+
+    private async Task<bool> FocusHeadAsync(bool onOpen = false)
+    {
+        for (var page = 0; !_disposed; page++)
         {
+            if (onOpen && (SelectedRow != null || SelectedBranch?.RefName != null || IsFiltered || LoadError != null))
+                return false;
             if (Rows.FirstOrDefault(r => r.IsHead) is { } head)
             {
+                CommitListOffset = null;
                 SelectedRow = head;
                 HeadFocused?.Invoke(head);
-                return;
+                return true;
             }
-            if (!HasMore) break;
+            if (!HasMore || page == HeadSearchExtraPages) break;
             await LoadMore();
         }
-        Host.ReportError("HEAD isn't in the loaded history. Choose \"All branches\" or the current branch to find it.");
+        return false;
     }
 
     /// <summary>Asks the view to bring HEAD's row into the middle of the list.</summary>
     public event Action<CommitRowViewModel>? HeadFocused;
+
+    internal double? CommitListOffset { get; set; }
 
     [ObservableProperty]
     private string? _branchLabel;
@@ -270,6 +282,7 @@ public partial class RepoTabViewModel : TabViewModel
         {
             var gitDir = await _repo.GetGitDirAsync();
             _commonDir = await _repo.GetCommonDirAsync();
+            if (_disposed) return;
             IsWorktree = gitDir != null && _commonDir != null &&
                          !WorkspaceViewModel.PathEquals(System.IO.Path.TrimEndingDirectorySeparator(gitDir), _commonDir);
             StartWatching(gitDir, _commonDir);
@@ -278,7 +291,9 @@ public partial class RepoTabViewModel : TabViewModel
         {
             // Not fatal: the tab still works, it just will not refresh on its own.
         }
+        if (_disposed) return;
         await RefreshAsync();
+        if (_headHash != null) await FocusHeadAsync(onOpen: true);
     }
 
     partial void OnSelectedRowChanged(CommitRowViewModel? value)

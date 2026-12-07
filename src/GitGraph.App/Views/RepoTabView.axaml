@@ -243,7 +243,7 @@
     <!-- The graph -->
     <Panel x:Name="Graph" Grid.Row="2">
       <ListBox x:Name="CommitList" Classes="dense pills" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
-               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+               AutoScrollToSelectedItem="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:CommitRowViewModel">
             <Grid Classes="commit" Classes.uncommitted="{Binding IsUncommitted}" Classes.stash="{Binding IsStash}" Classes.match="{Binding IsMatch}"
