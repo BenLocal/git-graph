@@ -13,4 +13,13 @@
   <ItemGroup>
     <EmbeddedResource Include="Navigation/Queries/*.scm" LogicalName="GitGraph.Core.Navigation.Queries.%(Filename).scm" />
   </ItemGroup>
+
+  <Target Name="CheckCoreUiReferences" AfterTargets="ResolveReferences">
+    <ItemGroup>
+      <CoreUiReference Include="@(ReferencePath)"
+                       Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ReferencePath.Filename)', '^(Avalonia|ShadUI)([.]|$)|^GitGraph$'))" />
+    </ItemGroup>
+    <Error Condition="'@(CoreUiReference)' != ''"
+           Text="Keep UI dependencies in GitGraph.App. GitGraph.Core resolved: @(CoreUiReference->'%(Filename)', ', ')." />
+  </Target>
 </Project>
