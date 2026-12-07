@@ -76,4 +76,56 @@ public class GraphLayoutTests
 
         Assert.Contains(rows[0].Segments, s => s.Kind == SegmentKind.Out);
     }
+
+    [Fact]
+    public void Every_five_commit_dag_preserves_page_prefixes_and_draws_continuous_edges()
+    {
+        const int size = 5;
+        var edges = (from child in Enumerable.Range(0, size)
+                     from parent in Enumerable.Range(child + 1, size - child - 1)
+                     select (child, parent)).ToArray();
+
+        for (var mask = 0; mask < 1 << edges.Length; mask++)
+        {
+            var dag = edges.Where((_, edge) => (mask & (1 << edge)) != 0).ToLookup(edge => edge.child, edge => edge.parent);
+            var commits = Enumerable.Range(0, size).Select(i => C($"c{i}", dag[i].Select(p => $"c{p}").ToArray())).ToArray();
+            var rows = GraphLayout.Build(commits);
+
+            for (var page = 1; page <= size; page++)
+            {
+                var prefix = GraphLayout.Build(commits[..page]);
+                Assert.Equal(page, prefix.Count);
+                for (var row = 0; row < prefix.Count; row++)
+                {
+                    var expected = rows[row];
+                    var actual = prefix[row];
+                    Assert.Equal((expected.NodeLane, expected.NodeColor, expected.LaneCount, expected.IsMerge, expected.NodeDashed),
+                        (actual.NodeLane, actual.NodeColor, actual.LaneCount, actual.IsMerge, actual.NodeDashed));
+                    Assert.Equal(expected.Segments, actual.Segments);
+                }
+            }
+
+            for (var child = 0; child < rows.Count; child++)
+            {
+                var outgoing = rows[child].Segments.Where(s => s.Kind == SegmentKind.Out).ToArray();
+                Assert.Equal(dag[child].Count(), outgoing.Length);
+                foreach (var (parent, edge) in dag[child].Zip(outgoing))
+                {
+                    var lane = edge.ToLane;
+                    for (var between = child + 1; between < parent; between++)
+                        Assert.Contains(new GraphSegment(SegmentKind.Pass, lane, lane, edge.Color, false), rows[between].Segments);
+                    Assert.Contains(new GraphSegment(SegmentKind.In, lane, rows[parent].NodeLane, edge.Color, false), rows[parent].Segments);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void A_merge_with_several_parents_reuses_the_leftmost_lane_for_a_parent()
+    {
+        var rows = GraphLayout.Build([C("a", "p"), C("b", "p"), C("merge", "q", "p", "r", "r"), C("q"), C("r"), C("p")]);
+        var merge = rows[2];
+        Assert.Equal([2, 0, 3, 3], merge.Segments.Where(s => s.Kind == SegmentKind.Out).Select(s => s.ToLane));
+        Assert.Equal([0, 1], rows[^1].Segments.Where(s => s.Kind == SegmentKind.In).Select(s => s.FromLane));
+    }
 }

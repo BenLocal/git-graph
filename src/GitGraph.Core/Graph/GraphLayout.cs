@@ -55,7 +55,8 @@ public static class GraphLayout
             int color;
             if (col < 0)
             {
-                col = FreeSlot(lanes, -1);
+                col = lanes.IndexOf(null);
+                if (col < 0) col = lanes.Count;
                 color = nextColor++;
                 Set(lanes, col, null);
             }
@@ -82,15 +83,27 @@ public static class GraphLayout
             {
                 lanes[col] = new Lane(c.Parents[0], color, c.Dashed);
                 segs.Add(new GraphSegment(SegmentKind.Out, col, col, color, c.Dashed));
+                // With several parents, index each hash's leftmost lane once instead of scanning for every edge.
+                Dictionary<string, int>? targets = null;
+                if (c.Parents.Count > 2)
+                {
+                    targets = new(StringComparer.Ordinal);
+                    for (var i = 0; i < lanes.Count; i++)
+                        if (lanes[i] is { } lane) targets.TryAdd(lane.Hash, i);
+                }
+                var free = 0;
                 for (var p = 1; p < c.Parents.Count; p++)
                 {
-                    var target = -1;
-                    for (var i = 0; i < lanes.Count; i++)
-                        if (lanes[i]?.Hash == c.Parents[p]) { target = i; break; }
+                    var parent = c.Parents[p];
+                    var target = targets is null
+                        ? lanes.FindIndex(lane => lane?.Hash == parent)
+                        : targets.GetValueOrDefault(parent, -1);
                     if (target < 0)
                     {
-                        target = FreeSlot(lanes, col);
-                        Set(lanes, target, new Lane(c.Parents[p], nextColor++, false));
+                        while (free < lanes.Count && lanes[free] != null) free++;
+                        target = free++;
+                        Set(lanes, target, new Lane(parent, nextColor++, false));
+                        targets?.Add(parent, target);
                     }
                     segs.Add(new GraphSegment(SegmentKind.Out, col, target, lanes[target]!.Color, false));
                 }
@@ -112,16 +125,9 @@ public static class GraphLayout
         return rows;
     }
 
-    private static int FreeSlot(List<Lane?> lanes, int exclude)
-    {
-        for (var i = 0; i < lanes.Count; i++)
-            if (lanes[i] is null && i != exclude) return i;
-        return lanes.Count;
-    }
-
     private static void Set(List<Lane?> lanes, int index, Lane? lane)
     {
-        while (lanes.Count <= index) lanes.Add(null);
-        lanes[index] = lane;
+        if (index == lanes.Count) lanes.Add(lane);
+        else lanes[index] = lane;
     }
 }
