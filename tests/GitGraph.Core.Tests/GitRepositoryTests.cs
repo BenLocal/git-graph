@@ -845,17 +845,29 @@ public sealed class GitRepositoryTests : IDisposable
         Assert.Single(await repo.GetWorktreesAsync());
     }
 
-    [Fact]
-    public async Task A_repo_found_through_a_symlink_keeps_the_scanned_spelling()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_worktree_found_through_a_symlink_keeps_the_scanned_spelling(bool linkedWorktree, bool relative)
     {
         // git resolves symlinks in the paths it prints (/var becomes /private/var on macOS); the workspace compares
         // these paths with the folders the user added, so they must stay spelled the way they were scanned.
+        var repo = new GitRepository(_repo);
+        var worktree = _repo;
+        if (linkedWorktree)
+        {
+            worktree = Path.Combine(_root, "linked");
+            await repo.AddWorktreeAsync(worktree, "main", "topic", detach: false);
+        }
         var link = Path.Combine(_root, "app-link");
-        Directory.CreateSymbolicLink(link, _repo);
+        Directory.CreateSymbolicLink(link, relative ? Path.GetRelativePath(_root, worktree) : worktree);
 
         var found = Assert.Single(await RepoDiscovery.DiscoverAsync([link]));
-        Assert.Equal(link, found.MainPath);
-        Assert.Equal(link, Assert.Single(found.Worktrees).Path);
+        Assert.Equal(link, Assert.Single(found.Worktrees, w => w.IsMain != linkedWorktree).Path);
+        var main = linkedWorktree ? Assert.Single(await repo.GetWorktreesAsync(), w => w.IsMain).Path : link;
+        Assert.Equal(main, found.MainPath);
     }
 
     [Fact]
@@ -871,10 +883,15 @@ public sealed class GitRepositoryTests : IDisposable
     [Fact]
     public async Task Unborn_orphan_head_still_shows_commits_on_other_branches()
     {
+        var repo = new GitRepository(_repo);
+        var expected = await repo.GetCommitsAsync(50, null, true);
+        Assert.NotEmpty(expected);
         Git("checkout", "-q", "--orphan", "wip");
-        var commits = await new GitRepository(_repo).GetCommitsAsync(50, null, true);
-        Assert.NotEmpty(commits);
-        Assert.Contains(commits, c => c.Subject == "merge feature");
+        for (var limit = 1; limit <= expected.Count + 1; limit++)
+        {
+            var commits = await repo.GetCommitsAsync(limit, null, true);
+            Assert.Equal(expected.Take(limit).Select(c => c.Hash), commits.Select(c => c.Hash));
+        }
     }
 
     [Fact]
