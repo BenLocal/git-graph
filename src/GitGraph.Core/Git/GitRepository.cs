@@ -256,8 +256,8 @@ public sealed class GitRepository(string path)
         var info = new FileInfo(full);
         if (!info.Exists) return "";
         await using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 8192, useAsync: true);
-        var probe = new byte[8000];
-        var read = await stream.ReadAsync(probe, ct).ConfigureAwait(false);
+        var probe = new byte[GitRunner.BinaryProbeSize];
+        var read = await stream.ReadAtLeastAsync(probe, probe.Length, throwOnEndOfStream: false, cancellationToken: ct).ConfigureAwait(false);
         if (probe.AsSpan(0, read).Contains((byte)0)) return "\0";
         if (info.Length > MaxDiffFileBytes)
             throw new IOException($"File is too large to diff ({info.Length / (1024 * 1024)} MB).");

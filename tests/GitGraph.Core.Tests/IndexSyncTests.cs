@@ -69,6 +69,20 @@ public sealed class IndexSyncTests : IDisposable
         Assert.Equal(["src/Circle.cs", "src/Shape.cs", "src/Square.cs"], _index.FilesMentioning(_repo, "IShape"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Source_symbols_follow_the_git_binary_boundary(bool isGit)
+    {
+        int[] positions = [64, 7999, 8000, 8192];
+        foreach (var pos in positions)
+            Write($"File{pos}.ts", $"export class Type{pos} {{}} //".PadRight(pos) + "\0");
+        Git("add", "File64.ts", "File8000.ts");
+        await Sync(isGit: isGit);
+        foreach (var pos in positions)
+            Assert.Equal(pos >= 8000, Defined($"Type{pos}").Length == 1);
+    }
+
     [Fact]
     public async Task Large_and_binary_files_are_not_parsed()
     {

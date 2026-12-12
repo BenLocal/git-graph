@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using GitGraph.Core.Git;
 
 namespace GitGraph.Core.Stats;
 
@@ -10,9 +11,6 @@ public sealed record LanguageFile(string Hash, string Language, long Bytes);
 /// <summary>Offline estimates from committed blob sizes, using common filenames and extensions.</summary>
 public static class LanguageStats
 {
-    // git's own heuristic: a NUL byte in the first 8000 bytes makes a blob binary.
-    private const int BinarySniffLength = 8000;
-
     private static readonly Dictionary<string, string> Extensions = new(StringComparer.OrdinalIgnoreCase)
     {
         [".cs"] = "C#",
@@ -176,7 +174,7 @@ public static class LanguageStats
             {
                 if (!await FillAsync()) throw new EndOfStreamException();
                 var n = (int)Math.Min(size + 1 - read, end - start);
-                var sniff = (int)Math.Clamp(Math.Min(BinarySniffLength, size) - read, 0, n);
+                var sniff = (int)Math.Clamp(Math.Min(GitRunner.BinaryProbeSize, size) - read, 0, n);
                 if (buffer.AsSpan(start, sniff).Contains((byte)0)) binary.Add(fields[0]);
                 start += n;
                 read += n;

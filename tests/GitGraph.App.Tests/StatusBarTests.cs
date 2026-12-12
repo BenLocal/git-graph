@@ -15,6 +15,8 @@ public sealed class StatusBarTests
         remote.Git("commit", "-q", "--allow-empty", "-m", "remote");
         temp.Git("remote", "add", "origin", remote.Path);
         temp.Git("fetch", "-q", "origin");
+        // Independent initial commits can have different timestamps. Fork from the actual remote parent.
+        temp.Git("switch", "-q", "-c", "local", "origin/main~1");
         temp.Git("branch", "-q", "--set-upstream-to", "origin/main");
         temp.Git("commit", "-q", "--allow-empty", "-m", "local");
         temp.Write("a.txt", "stashed\n");
@@ -30,7 +32,7 @@ public sealed class StatusBarTests
             var tab = new RepoTabViewModel(temp.Path, workspace, host);
             await tab.RefreshAsync();
 
-            Assert.Equal("main", tab.BranchLabel);
+            Assert.Equal("local", tab.BranchLabel);
             Assert.Equal(head, tab.HeadShortHash);
             Assert.Equal("origin/main  ↓1 ↑1", tab.UpstreamText);
             Assert.Equal("2 changes", tab.UncommittedText);

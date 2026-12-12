@@ -29,10 +29,13 @@ public sealed class CompareViewTests
     /// Swapping an editor's document resets its scroll offset before the editor can measure lines, and the scroll
     /// sync used to measure it then ("Document is null"): picking another file after scrolling a diff crashed the app.
     /// </summary>
-    [Fact]
-    public Task Another_diff_loads_after_scrolling_the_current_one() => Ui.Dispatch(() =>
+    [Theory]
+    [InlineData(300, 200)]
+    [InlineData(100, 1)]
+    [InlineData(100, 500)]
+    public Task Another_diff_loads_after_scrolling_the_current_one(int before, int after) => Ui.Dispatch(() =>
     {
-        var first = Build(300, "first");
+        var first = Build(before, "first");
         first.ExpandAllCommand.Execute(null);
         var view = new CompareView { DataContext = first };
         var window = new Window { Width = 900, Height = 400, Content = view };
@@ -47,11 +50,11 @@ public sealed class CompareViewTests
             Dispatcher.UIThread.RunJobs();
             Assert.True(oldEditor.TextArea.TextView.VerticalOffset > 0);
 
-            view.DataContext = Build(200, "second");
+            view.DataContext = Build(after, "second");
             Dispatcher.UIThread.RunJobs();
 
             Assert.Contains("second", newEditor.Document.Text);
-            Assert.Equal(200, oldEditor.Document.LineCount);
+            Assert.Equal(after, oldEditor.Document.LineCount);
         }
         finally { window.Close(); }
         return true;

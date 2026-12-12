@@ -11,8 +11,11 @@ namespace GitGraph.App.Tests;
 /// <summary>Context menu surfaces and text stay legible in Dark (Night) theme, including on ref badges.</summary>
 public sealed class MenuThemeTests
 {
-    [Fact]
-    public Task Ref_menu_on_badge_keeps_legible_surface_and_text_in_dark_theme() => TerminalTestApp.Ui.Dispatch<bool>(async () =>
+    [Theory]
+    [InlineData("tag")]
+    [InlineData("local")]
+    [InlineData("remote")]
+    public Task Ref_menu_on_badge_keeps_legible_surface_and_text_in_dark_theme(string kind) => TerminalTestApp.Ui.Dispatch<bool>(async () =>
     {
         var app = Application.Current!;
         var prevTheme = app.RequestedThemeVariant;
@@ -20,7 +23,7 @@ public sealed class MenuThemeTests
 
         var view = new RepoTabView();
         var flyout = Assert.IsType<MenuFlyout>(view.Resources["RefMenu"]);
-        var badge = new Border { Classes = { "badge", "tag" }, ContextFlyout = flyout };
+        var badge = new Border { Classes = { "badge", kind }, ContextFlyout = flyout };
         var host = new StackPanel { Children = { view, badge } };
         var window = new Window { Width = 600, Height = 400, Content = host };
         try

@@ -10,17 +10,16 @@ public sealed class ContributionHeatmapTests
 {
     private static HeadlessUnitTestSession Ui => TerminalTestApp.Ui;
 
+    public static IEnumerable<object[]> CalendarCases()
+    {
+        foreach (var date in new[] { "2026-11-01", "2027-01-03", "2028-02-29", "2028-12-31" })
+        foreach (var age in new[] { 0, 1, 6, 7, 14, 31, 365 })
+        foreach (var scale in new[] { 1.0, 1.6 })
+            yield return [date, age, scale];
+    }
+
     [Theory]
-    [InlineData("2026-11-01", 0, 1)]
-    [InlineData("2026-11-01", 7, 1)]
-    [InlineData("2026-11-01", 14, 1)]
-    [InlineData("2026-11-01", 365, 1)]
-    [InlineData("2026-11-01", 0, 1.6)]
-    [InlineData("2026-11-01", 365, 1.6)]
-    [InlineData("2027-01-03", 0, 1)]
-    [InlineData("2027-01-03", 365, 1)]
-    [InlineData("2027-01-03", 0, 1.6)]
-    [InlineData("2027-01-03", 365, 1.6)]
+    [MemberData(nameof(CalendarCases))]
     public Task Labels_fit_inside_the_measured_control_at_month_and_year_boundaries(string today, int ageDays, double fontScale) => Ui.Dispatch<bool>(() =>
     {
         var previousScale = FontScale.Current;

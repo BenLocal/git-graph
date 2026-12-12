@@ -25,7 +25,9 @@ public static class FuzzyMatch
         for (var start = 0; start <= text.Length - query.Length; start++)
         {
             if (!Same(text[start], query[0])) continue;
-            if (ScoreFrom(query, text, start) is { } s && (best is null || s > best)) best = s;
+            // Greedy matching leaves the longest possible suffix. A later start cannot repair a miss.
+            if (ScoreFrom(query, text, start) is not { } score) break;
+            if (best is null || score > best) best = score;
         }
         if (best is { } b)
         {

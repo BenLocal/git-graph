@@ -18,7 +18,7 @@ public sealed record GitResult(int ExitCode, string StdOut, string StdErr);
 /// </summary>
 public static class GitRunner
 {
-    private const int BinaryProbeSize = 8000;
+    internal const int BinaryProbeSize = 8000;
 
     public static string GitPath { get; set; } = "git";
 

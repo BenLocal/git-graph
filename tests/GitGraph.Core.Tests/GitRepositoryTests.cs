@@ -894,20 +894,23 @@ public sealed class GitRepositoryTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task Conflicted_text_files_are_not_marked_binary_and_return_conflict_markers()
+    [Theory]
+    [InlineData("conflict.txt")]
+    [InlineData("two words.txt")]
+    [InlineData("中文.txt")]
+    public async Task Conflicted_text_files_are_not_marked_binary_and_return_conflict_markers(string path)
     {
         Git("checkout", "-q", "-b", "ours");
-        Commit("conflict.txt", "ours\n", "ours");
+        Commit(path, "ours\n", "ours");
         Git("checkout", "-q", "main");
         Git("checkout", "-q", "-b", "theirs");
-        Commit("conflict.txt", "theirs\n", "theirs");
+        Commit(path, "theirs\n", "theirs");
         Git("checkout", "-q", "ours");
         await GitRunner.RunRawAsync(_repo, ["merge", "theirs"]);
 
         var repo = new GitRepository(_repo);
         var working = await repo.GetWorkingChangesAsync();
-        var conflict = Assert.Single(working.Conflicted, c => c.Path == "conflict.txt");
+        var conflict = Assert.Single(working.Conflicted, c => c.Path == path);
         Assert.False(conflict.IsBinary);
         var (_, newText) = await repo.GetFileVersionsAsync(new DiffTarget("HEAD", null), conflict);
         Assert.Contains("<<<<<<<", newText);
@@ -917,15 +920,16 @@ public sealed class GitRepositoryTests : IDisposable
     [Fact]
     public async Task Untracked_binary_and_oversized_files_are_handled_without_unbounded_reads()
     {
-        var bin = new byte[10_000];
-        bin[100] = 0;
-        for (var i = 0; i < 100; i++) bin[i] = (byte)'a';
-        File.WriteAllBytes(Path.Combine(_repo, "blob.bin"), bin);
         var repo = new GitRepository(_repo);
-        var (_, binText) = await repo.GetFileVersionsAsync(
-            new DiffTarget("HEAD", null),
-            new FileChange(ChangeKind.Untracked, "blob.bin", null, null, null));
-        Assert.Equal("\0", binText);
+        foreach (var position in new[] { 0, 1, 100, 7999, 8000, 8192 })
+        {
+            var text = new string('a', position) + "\0tail";
+            File.WriteAllText(Path.Combine(_repo, "blob.bin"), text);
+            var (_, binText) = await repo.GetFileVersionsAsync(
+                new DiffTarget("HEAD", null),
+                new FileChange(ChangeKind.Untracked, "blob.bin", null, null, null));
+            Assert.Equal(position < 8000 ? "\0" : text, binText);
+        }
 
         var big = Path.Combine(_repo, "huge.txt");
         File.WriteAllText(big, new string('x', (int)GitRepository.MaxDiffFileBytes + 1024));
