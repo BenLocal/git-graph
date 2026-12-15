@@ -32,7 +32,8 @@ public sealed class OpenWithConfigTests : IDisposable
         var (apps, error) = OpenWithConfig.Parse(OpenWithConfig.DefaultToml(macOS));
 
         Assert.Null(error);
-        Assert.Equal(macOS ? ["VS Code", "Winc"] : ["VS Code"], apps.Select(a => a.Name));
+        Assert.Equal(macOS ? ["VS Code", "Winc", "Zed"] : ["VS Code", "Zed"], apps.Select(a => a.Name));
+        Assert.Equal(macOS ? "open -b dev.zed.Zed ${path}" : "zed ${path}", apps[^1].Command);
         Assert.All(apps, a => Assert.Contains("${path}", a.Command));
     }
 

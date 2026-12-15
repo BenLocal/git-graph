@@ -35,11 +35,19 @@ public static class OpenWithConfig
               name = "Winc"
               command = "open -b com.deeix.winc ${path}"
 
+              [[open]]
+              name = "Zed"
+              command = "open -b dev.zed.Zed ${path}"
+
               """
             : """
               [[open]]
               name = "VS Code"
               command = "code ${path}"
+
+              [[open]]
+              name = "Zed"
+              command = "zed ${path}"
 
               """);
 
