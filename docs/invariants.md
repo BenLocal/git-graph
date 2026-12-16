@@ -34,11 +34,11 @@ This table is partial. In particular, multi-issue commits d1b1e5c and 2979cfd in
 
 ## Reproduce the fuzzy search microbenchmark
 
-From the repository root on a machine with .NET 10, run the same harness on both sources. It reports median nanoseconds per call over seven batches after two warmups. The last column consumes the results and should agree across versions. The repeated-character case is adversarial. The short strings are controls. This does not measure UI latency.
+From the repository root on a machine with .NET 11, run the same harness on both sources. It reports median nanoseconds per call over seven batches after two warmups. The last column consumes the results and should agree across versions. The repeated-character case is adversarial. The short strings are controls. This does not measure UI latency.
 
 ```sh
 work=$(mktemp -d)
-dotnet new console --framework net10.0 --output "$work"
+dotnet new console --framework net11.0 --output "$work"
 cat > "$work/Program.cs" <<'CS'
 using GitGraph.Core.Navigation;
 using System.Diagnostics;

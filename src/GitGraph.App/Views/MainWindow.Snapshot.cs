@@ -42,6 +42,8 @@ public partial class MainWindow
     {
         static string? Env(string name) => Environment.GetEnvironmentVariable("GITGRAPH_SNAPSHOT_" + name);
         var vm = (MainWindowViewModel)DataContext!;
+        // A fast startup can reach this point before discovery restores the active tab.
+        await vm.SelectedWorkspace.EnsureScannedAsync();
         await SettledAsync();
 
         if (int.TryParse(Env("SELECT"), out var index) && vm.SelectedWorkspace.SelectedRepoTab is { } tab && index < tab.Rows.Count)
@@ -101,8 +103,9 @@ public partial class MainWindow
 
         Window target = this;
         var current = vm.SelectedWorkspace.SelectedRepoTab;
-        if (Env("TERMINAL") == "1" && vm.SelectedWorkspace.SelectedTab is { } terminalTab)
+        if (Env("TERMINAL") == "1")
         {
+            var terminalTab = vm.SelectedWorkspace.SelectedTab ?? throw new InvalidOperationException("No tab for the terminal snapshot.");
             terminalTab.Terminal.ShowCommand.Execute(null);
             await LaidOutAsync();
             await TerminalPanel.WhenStartedAsync().WaitAsync(TimeSpan.FromSeconds(15));

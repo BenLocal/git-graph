@@ -5,6 +5,7 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -19,7 +20,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "11.0.x"
 
       - name: Restore
         run: dotnet restore GitGraph.slnx
@@ -32,3 +33,30 @@ jobs:
 
       - name: Test
         run: dotnet test GitGraph.slnx -c Release --no-build
+
+  native-aot:
+    if: github.event_name == 'workflow_dispatch'
+    name: Native AOT (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: linux-x64, os: ubuntu-latest }
+          - { rid: win-x64, os: windows-latest }
+          - { rid: osx-arm64, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+      - name: Publish Native AOT
+        run: dotnet publish src/GitGraph.App -c Release -r ${{ matrix.rid }} --self-contained -p:PublishAot=true -o dist/aot
+      - name: Open the demo and run a command in the embedded terminal
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: |
+          python3 scripts/make_demo.py --out .demo
+          GITGRAPH_STATE="$PWD/.demo/state.json" GITGRAPH_SNAPSHOT="$PWD/terminal.png" \
+            GITGRAPH_SNAPSHOT_TERMINAL=1 xvfb-run -a dist/aot/GitGraph
+          test -s terminal.png

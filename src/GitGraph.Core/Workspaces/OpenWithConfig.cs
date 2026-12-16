@@ -1,5 +1,6 @@
 using Tomlyn;
 using Tomlyn.Model;
+using Tomlyn.Serialization;
 
 namespace GitGraph.Core.Workspaces;
 
@@ -73,7 +74,7 @@ public static class OpenWithConfig
     public static (IReadOnlyList<OpenWithApp> Apps, string? Error) Parse(string toml)
     {
         TomlTable root;
-        try { root = TomlSerializer.Deserialize<TomlTable>(toml) ?? new TomlTable(); }
+        try { root = TomlSerializer.Deserialize(toml, OpenWithToml.Default.TomlTable) ?? new TomlTable(); }
         catch (TomlException e) { return ([], e.Message); }
 
         if (!root.TryGetValue("open", out var open)) return ([], null);
@@ -90,3 +91,6 @@ public static class OpenWithConfig
         return (apps, null);
     }
 }
+
+[TomlSerializable(typeof(TomlTable))]
+internal partial class OpenWithToml : TomlSerializerContext;

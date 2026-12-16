@@ -10,7 +10,12 @@ else
 endif
 
 RID         ?= $(HOST_OS)-$(HOST_ARCH)
-PUBLISH_DIR ?= artifacts/publish/$(RID)
+ifeq ($(AOT),1)
+  PUBLISH_DIR ?= artifacts/publish-aot/$(RID)
+  AOT_FLAGS := -p:PublishAot=true
+else
+  PUBLISH_DIR ?= artifacts/publish/$(RID)
+endif
 
 .PHONY: restore build test run clean publish
 
@@ -30,10 +35,10 @@ clean: ## Remove build output and published artifacts
 	$(DOTNET) clean $(SOLUTION) -c $(CONFIG)
 	rm -rf artifacts
 
-publish: ## Publish a self-contained app for this machine (RID=linux-x64|win-x64|osx-arm64 to override)
+publish: ## Publish a self-contained app (RID=... to override, AOT=1 for native code)
 	@# Start empty, so files an older build left (a dropped dependency's dll) don't ship; a custom PUBLISH_DIR is left alone.
 	@case "$(PUBLISH_DIR)" in artifacts/*) rm -rf "$(PUBLISH_DIR)" ;; esac
-	$(DOTNET) publish $(APP) -c Release -r $(RID) --self-contained -o $(PUBLISH_DIR)
+	$(DOTNET) publish $(APP) -c Release -r $(RID) --self-contained $(AOT_FLAGS) -o $(PUBLISH_DIR)
 
 .PHONY: lint format
 

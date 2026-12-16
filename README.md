@@ -37,7 +37,7 @@ Screenshots are generated from the demo repositories via `make screenshots`.
 
 ## Quick Start
 
-Download a build for Linux, Windows, or macOS from [GitHub Releases](../../releases), or run from source (requires the .NET 10 SDK and `git` on `PATH`):
+Download a build for Linux, Windows, or macOS from [GitHub Releases](../../releases), or run from source (requires the .NET 11 SDK and `git` on `PATH`):
 
 ```sh
 dotnet run --project src/GitGraph.App

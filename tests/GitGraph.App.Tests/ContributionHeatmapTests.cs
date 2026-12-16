@@ -13,9 +13,9 @@ public sealed class ContributionHeatmapTests
     public static IEnumerable<object[]> CalendarCases()
     {
         foreach (var date in new[] { "2026-11-01", "2027-01-03", "2028-02-29", "2028-12-31" })
-        foreach (var age in new[] { 0, 1, 6, 7, 14, 31, 365 })
-        foreach (var scale in new[] { 1.0, 1.6 })
-            yield return [date, age, scale];
+            foreach (var age in new[] { 0, 1, 6, 7, 14, 31, 365 })
+                foreach (var scale in new[] { 1.0, 1.6 })
+                    yield return [date, age, scale];
     }
 
     [Theory]

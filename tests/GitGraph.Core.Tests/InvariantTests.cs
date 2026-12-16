@@ -17,8 +17,8 @@ public sealed class InvariantTests
         }
 
         foreach (var text in Words(6))
-        foreach (var query in Words(3))
-            Assert.Equal(ReferenceScore(query, text), FuzzyMatch.Score(query, text));
+            foreach (var query in Words(3))
+                Assert.Equal(ReferenceScore(query, text), FuzzyMatch.Score(query, text));
     }
 
     // Evaluate every possible first position, even after a failed alignment.
@@ -53,20 +53,20 @@ public sealed class InvariantTests
         var sunday = new DateTime(2026, 1, 4);
         var now = new DateTimeOffset(sunday.AddDays(14), TimeSpan.Zero);
         foreach (var offset in Enumerable.Range(-12, 27))
-        foreach (var day in Enumerable.Range(0, 29))
-        {
-            var when = new DateTimeOffset(sunday.AddDays(day), TimeSpan.FromHours(offset));
-            var commit = new CommitStat("a", "A", "a@x", when, 1, 0);
-            var report = ContributorStats.Build([commit], null, now);
-            Assert.Equal(Math.Max(1, 3 - day / 7), report.Weeks.Count);
-            Assert.Equal(1, report.WeeklyCommits[0]);
-            var pair = ContributorStats.Build([commit, commit with { Hash = "b", When = new(sunday, TimeSpan.Zero) }], null, now);
-            var expected = new[] { 1, 0, 0 };
-            expected[Math.Min(2, day / 7)]++;
-            Assert.Equal(expected, pair.WeeklyCommits);
-            Assert.Equal(expected, Assert.Single(pair.Contributors).WeeklyCommits);
-            Assert.Equal(pair.TotalCommits, pair.DailyCommits.Values.Sum());
-        }
+            foreach (var day in Enumerable.Range(0, 29))
+            {
+                var when = new DateTimeOffset(sunday.AddDays(day), TimeSpan.FromHours(offset));
+                var commit = new CommitStat("a", "A", "a@x", when, 1, 0);
+                var report = ContributorStats.Build([commit], null, now);
+                Assert.Equal(Math.Max(1, 3 - day / 7), report.Weeks.Count);
+                Assert.Equal(1, report.WeeklyCommits[0]);
+                var pair = ContributorStats.Build([commit, commit with { Hash = "b", When = new(sunday, TimeSpan.Zero) }], null, now);
+                var expected = new[] { 1, 0, 0 };
+                expected[Math.Min(2, day / 7)]++;
+                Assert.Equal(expected, pair.WeeklyCommits);
+                Assert.Equal(expected, Assert.Single(pair.Contributors).WeeklyCommits);
+                Assert.Equal(pair.TotalCommits, pair.DailyCommits.Values.Sum());
+            }
     }
 
     [Fact]

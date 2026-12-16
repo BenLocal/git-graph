@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -9,6 +10,8 @@ namespace GitGraph.App;
 
 public partial class App : Application
 {
+    // TerminalControl loads Themes/Generic.axaml by URI when its first instance is created.
+    [DynamicDependency("TryLoad", "CompiledAvaloniaXaml.!XamlLoader", "Iciclecreek.Avalonia.Terminal")]
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()

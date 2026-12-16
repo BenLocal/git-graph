@@ -10,7 +10,7 @@ namespace GitGraph.App.ViewModels;
 public partial class WorkspaceViewModel : ObservableObject, IDisposable
 {
     private readonly IAppHost _host;
-    private bool _scanned;
+    private Task? _initialScan;
     private bool _tabsRestored;
     private CancellationTokenSource? _scanCts;
 
@@ -124,12 +124,7 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
         if (_tabsRestored) _host.SaveState();
     }
 
-    public void EnsureScanned()
-    {
-        if (_scanned) return;
-        _scanned = true;
-        _ = ScanAsync();
-    }
+    public Task EnsureScannedAsync() => _initialScan ??= ScanAsync();
 
     [RelayCommand]
     public async Task ScanAsync()

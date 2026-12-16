@@ -1,21 +1,22 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shadui="clr-namespace:ShadUI;assembly=ShadUI"
+        xmlns:vm="using:GitGraph.App.ViewModels"
         xmlns:ctl="using:GitGraph.App.Controls">
 
   <Styles.Resources>
     <!-- An item of a "Custom commands" submenu: its name, and running it (a CustomCommandItem) -->
-    <ControlTheme x:Key="CustomCommandItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-      <Setter Property="Header" Value="{ReflectionBinding Name}" />
-      <Setter Property="Command" Value="{ReflectionBinding Run}" />
+    <ControlTheme x:Key="CustomCommandItem" x:DataType="vm:CustomCommandItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+      <Setter Property="Header" Value="{CompiledBinding Name}" />
+      <Setter Property="Command" Value="{CompiledBinding Run}" />
     </ControlTheme>
     <!-- A radio item of an Author avatars submenu (an AvatarStyleItem); the radio group spans the submenus -->
-    <ControlTheme x:Key="AvatarStyleItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-      <Setter Property="Header" Value="{ReflectionBinding Name}" />
+    <ControlTheme x:Key="AvatarStyleItem" x:DataType="vm:AvatarStyleItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+      <Setter Property="Header" Value="{CompiledBinding Name}" />
       <Setter Property="ToggleType" Value="Radio" />
-      <Setter Property="IsChecked" Value="{ReflectionBinding IsChecked, Mode=OneWay}" />
-      <Setter Property="Command" Value="{ReflectionBinding Select}" />
-      <Setter Property="CommandParameter" Value="{ReflectionBinding Id}" />
+      <Setter Property="IsChecked" Value="{CompiledBinding IsChecked, Mode=OneWay}" />
+      <Setter Property="Command" Value="{CompiledBinding Select}" />
+      <Setter Property="CommandParameter" Value="{CompiledBinding Id}" />
     </ControlTheme>
   </Styles.Resources>
 
@@ -936,10 +937,10 @@
     first), a local branch and its remote copies in one label ("main │ origin"), the checked-out branch bold.
     Worktree labels are neutral: they mark a checkout, not a ref.
   -->
-  <Style Selector="Border.badge">
+  <Style Selector="Border.badge" x:DataType="vm:RefBadgeViewModel">
     <Setter Property="CornerRadius" Value="9" />
     <Setter Property="Height" Value="18" />
-    <Setter Property="Background" Value="{ReflectionBinding LaneBrush}" />
+    <Setter Property="Background" Value="{CompiledBinding LaneBrush}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
   <!-- Keep badge text selectors scoped to the pill's own TextBlocks so they don't leak into its ContextFlyout/ToolTip (AccessText is a TextBlock). -->

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -9,8 +9,14 @@
     <AssemblyName>GitGraph</AssemblyName>
     <ApplicationIcon>Assets\Icons\gitgraph.ico</ApplicationIcon>
     <RootNamespace>GitGraph.App</RootNamespace>
-    <!-- Published builds are precompiled: startup to a loaded diff took 1.7 s instead of 2.5 s, for 19 MB more. -->
-    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- Release packages use ReadyToRun by default. Native AOT is opt-in. -->
+    <PublishReadyToRun Condition="'$(PublishAot)' != 'true'">true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <!-- Keep native debug symbols (including macOS .dSYM bundles) outside the distribution. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
   </PropertyGroup>
 
   <ItemGroup>

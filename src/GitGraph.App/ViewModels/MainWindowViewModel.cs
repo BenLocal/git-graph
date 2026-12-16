@@ -57,7 +57,7 @@ public partial class MainWindowViewModel : ObservableObject, IAppHost
         foreach (var w in _state.Workspaces) Workspaces.Add(new WorkspaceViewModel(w, this));
         _selectedWorkspace = Workspaces.FirstOrDefault(w => w.Config.Id == _state.ActiveWorkspaceId) ?? Workspaces[0];
         _selectedWorkspace.IsCurrent = true;
-        _selectedWorkspace.EnsureScanned();
+        _ = _selectedWorkspace.EnsureScannedAsync();
         ApplyTheme();
         _state.FontScale = FontScale.Apply(_state.FontScale);
         StartAutoFetch();
@@ -309,7 +309,7 @@ public partial class MainWindowViewModel : ObservableObject, IAppHost
     {
         if (value is null) return;
         _state.ActiveWorkspaceId = value.Config.Id;
-        value.EnsureScanned();
+        _ = value.EnsureScannedAsync();
         SaveState();
     }
 
