@@ -137,14 +137,19 @@ public static class SyntaxHighlighter
         return grammar;
     }
 
-    // Grammars TextMateSharp lacks, embedded from Syntaxes/: file extension → scope, scope → resource. Zig's is
-    // ziglang/vscode-zig's (MIT, Syntaxes/zig.LICENSE.txt).
+    // Embedded MIT grammars from ziglang/vscode-zig and vuejs/language-tools (Volar 3.3.14).
+    // See Syntaxes/*.LICENSE.txt for their licenses.
     private static readonly Dictionary<string, string> EmbeddedScopes = new(StringComparer.OrdinalIgnoreCase)
     {
         [".zig"] = "source.zig",
         [".zon"] = "source.zig",
+        [".vue"] = "text.html.vue",
     };
-    private static readonly Dictionary<string, string> EmbeddedGrammars = new() { ["source.zig"] = "zig.tmLanguage.json" };
+    private static readonly Dictionary<string, string> EmbeddedGrammars = new()
+    {
+        ["source.zig"] = "zig.tmLanguage.json",
+        ["text.html.vue"] = "vue.tmLanguage.json",
+    };
 
     /// <summary>TextMateSharp's grammars and themes, plus the embedded grammars.</summary>
     private sealed class WithEmbeddedGrammars(RegistryOptions inner) : IRegistryOptions

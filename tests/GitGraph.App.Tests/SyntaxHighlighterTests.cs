@@ -7,6 +7,41 @@ namespace GitGraph.App.Tests;
 
 public sealed class SyntaxHighlighterTests
 {
+    [Theory]
+    [InlineData("<script>", "const count = 42")]
+    [InlineData("<script setup lang=\"ts\">", "const count: number = 42")]
+    public void Vue_diff_colours_template_expressions_scripts_and_styles_on_both_sides(string script, string code)
+    {
+        var before = $$$"""
+            <template>
+              <button @click="count++">{{ count }}</button>
+            </template>
+            {{{script}}}
+            {{{code}}}
+            </script>
+            <style scoped>
+            button { color: red; }
+            </style>
+            """;
+        var after = before.Replace("count", "total").Replace("42", "43").Replace("red", "blue");
+        var syntax = SyntaxHighlighter.Highlight("Counter.vue", TextDiff.Build(before, after));
+
+        foreach (var old in new[] { true, false })
+        {
+            var lines = (old ? before : after).Split('\n');
+            var name = old ? "count" : "total";
+            var template = syntax.Line(old, 2);
+            Assert.NotNull(template);
+            Assert.Equal(2, template.Count(span => lines[1].Substring(span.Start, span.Length) == name));
+            foreach (var number in new[] { 5, 8 })
+            {
+                var spans = syntax.Line(old, number);
+                Assert.NotNull(spans);
+                Assert.Contains(spans, span => span.Dark != spans[0].Dark && span.Light != spans[0].Light);
+            }
+        }
+    }
+
     [Fact]
     public void JavaScript_template_literals_preserve_comment_colours_on_both_sides()
     {
