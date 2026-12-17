@@ -1,0 +1,9 @@
+<linker>
+  <!-- ShadUI 0.2.4 uses a COM-imported constructor that Native AOT cannot call.
+       Keep input-pane layout handling and let Windows manage keyboard visibility. -->
+  <assembly fullname="ShadUI">
+    <type fullname="ShadUI.OnScreenKeyboard">
+      <method signature="System.Void Toggle(System.IntPtr)" body="stub" />
+    </type>
+  </assembly>
+</linker>

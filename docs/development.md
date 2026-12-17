@@ -6,7 +6,7 @@
 dotnet run --project src/GitGraph.App
 ```
 
-Requires the **.NET 11 SDK** and `git` on `PATH`.
+Requires the **.NET 11 SDK** and `git` on `PATH`. The repository's `global.json` selects the latest installed stable 11.0 SDK. Check `dotnet --version` from the repository root. Install the SDK outside `artifacts/`, which `make clean` removes.
 
 ### Configuration & Environment Variables
 
@@ -60,7 +60,11 @@ dotnet publish src/GitGraph.App -c Release -r osx-arm64 --self-contained -p:Publ
 
 Keep the native libraries beside the executable. The publish step leaves debug symbols in the build tree. Use separate output directories for ReadyToRun and Native AOT to avoid mixing files.
 
-Run the **CI** workflow manually to check Native AOT publishing on all three release platforms and exercise the embedded terminal on Linux. When changing dependencies, also check ref badge colors, the Open in menu, symbol search and the Wayland app ID. The terminal and TreeSitter packages still report trimming or AOT warnings.
+Run the **CI** workflow manually to check Native AOT publishing on all three release platforms. On Linux, CI opens the demo and runs a command in the embedded terminal. It also runs `xvfb-run -a python3 scripts/check_aot.py dist/aot/GitGraph` to index and find one symbol per grammar in the published app.
+
+TreeSitter.DotNet 1.3.0 uses generic marshalling for query captures and predicates. The parser keeps these types available for trimming. The upstream helper still triggers IL3050 and IL2091. When updating the bindings, check the type names and run the symbol test.
+
+ShadUI 0.2.4 uses a COM constructor that Native AOT cannot compile. Native builds skip its manual touch keyboard toggle and leave keyboard visibility to Windows. Verify touch input on Windows before changing the release default.
 
 ## CI & Releases
 

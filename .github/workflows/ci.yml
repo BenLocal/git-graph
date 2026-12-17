@@ -60,3 +60,7 @@ jobs:
           GITGRAPH_STATE="$PWD/.demo/state.json" GITGRAPH_SNAPSHOT="$PWD/terminal.png" \
             GITGRAPH_SNAPSHOT_TERMINAL=1 xvfb-run -a dist/aot/GitGraph
           test -s terminal.png
+      - name: Check all navigation grammars in the native executable
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: xvfb-run -a python3 scripts/check_aot.py dist/aot/GitGraph

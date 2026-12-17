@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using TreeSitter;
 
 namespace GitGraph.Core.Navigation;
@@ -15,6 +16,9 @@ public sealed class SourceParser : IDisposable
     public ParsedSource? Parse(string path, string text) =>
         NavLanguage.ForPath(path) is { } language ? Parse(language, text) : null;
 
+    // TreeSitter.DotNet marshals these query structs through MarshalArrayItem<T>.
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, "TreeSitter.Native.TSQueryCapture", "TreeSitter")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, "TreeSitter.Native.TSQueryPredicateStep", "TreeSitter")]
     public ParsedSource Parse(NavLanguage language, string text)
     {
         if (!_entries.TryGetValue(language, out var entry))

@@ -99,6 +99,7 @@ public partial class MainWindow
             searchView.StartSearch(search);
             searchTab.SearchQuery = query;
             await SettledAsync();
+            Console.WriteLine($"snapshot: {searchTab.NavResults.Count} search results");
         }
 
         Window target = this;
