@@ -67,42 +67,68 @@ public sealed class GitRunnerTests
     }
 
     [Fact]
-    public async Task Cancelling_a_blocked_stdout_read_stops_the_git_child()
+    public async Task Piped_reader_failure_preserves_the_error_when_stdin_is_blocked()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var failure = new FormatException("bad output");
+        var read = GitRunner.RunPipedAsync<int>(Path.GetTempPath(),
+            ["-c", "alias.wait-input=!echo ready; exec sleep 30", "wait-input"], new string('x', 1024 * 1024),
+            async (stream, ct) =>
+            {
+                await stream.ReadExactlyAsync(new byte[1], ct);
+                throw failure;
+            }, timeout.Token);
+        Assert.Same(failure, await Assert.ThrowsAsync<FormatException>(() => read));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancellation_or_reader_failure_stops_the_git_child(bool failReader)
     {
         if (!OperatingSystem.IsLinux()) return;
         var dir = Directory.CreateTempSubdirectory("gitgraph-cancel-");
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        Process? child = null;
+        var ready = new TaskCompletionSource<Process>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             await GitRunner.RunAsync(dir.FullName, ["init", "-q"]);
             var read = GitRunner.ReadLinesAsync(dir.FullName,
-                ["-c", "alias.wait-output=!echo $$ > runner.pid; exec sleep 30", "wait-output"], _ => true, cancel.Token);
-            var pidFile = Path.Combine(dir.FullName, "runner.pid");
-            while (!File.Exists(pidFile) || new FileInfo(pidFile).Length == 0)
-                await Task.Delay(10, cancel.Token);
-            var pid = int.Parse(await File.ReadAllTextAsync(pidFile, cancel.Token));
-            child = Process.GetProcessById(pid);
-            cancel.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+                ["-c", "alias.wait-output=!echo $$; exec sleep 30", "wait-output"], line =>
+                {
+                    ready.SetResult(Process.GetProcessById(int.Parse(line)));
+                    if (failReader) throw new FormatException("bad output");
+                    return true;
+                }, cancel.Token);
+            var child = await ready.Task.WaitAsync(cancel.Token);
+            if (failReader)
+                await Assert.ThrowsAsync<FormatException>(() => read);
+            else
+            {
+                cancel.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+            }
 
             bool IsRunning()
             {
+                var path = $"/proc/{child.Id}/stat";
                 try
                 {
-                    var stat = File.ReadAllText($"/proc/{pid}/stat");
+                    var stat = File.ReadAllText(path);
                     return stat[stat.LastIndexOf(')') + 2] != 'Z';
                 }
-                catch (FileNotFoundException) { return false; }
-                catch (DirectoryNotFoundException) { return false; }
+                // Linux can return ESRCH if the child exits between opening stat and reading it.
+                catch (IOException) when (!File.Exists(path)) { return false; }
             }
             for (var i = 0; i < 100 && IsRunning(); i++) await Task.Delay(10);
             Assert.False(IsRunning());
         }
         finally
         {
-            if (child is not null)
+            if (ready.Task.IsCompletedSuccessfully)
             {
+                var child = await ready.Task;
                 try { child.Kill(); } catch (InvalidOperationException) { }
                 child.Dispose();
             }

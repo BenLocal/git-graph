@@ -24,30 +24,21 @@ public static class GitRunner
 
     public static async Task<GitResult> RunRawAsync(string workDir, IEnumerable<string> args, CancellationToken ct = default)
     {
-        using var proc = await StartAsync(workDir, args);
-        using var cancellation = StopOnCancellation(proc, ct);
-        using var output = proc.StandardOutput;
-        using var error = proc.StandardError;
-        var stdout = output.ReadToEndAsync(ct);
-        var stderr = error.ReadToEndAsync(ct);
-        await proc.WaitForExitAsync(ct);
-        return new GitResult(proc.ExitCode, await stdout, await stderr);
+        var (code, text, error) = await RunWithOutputAsync(workDir, args, ct, (_, output) => output.ReadToEndAsync(ct));
+        return new GitResult(code, text, error);
     }
 
     /// <summary>Output as bytes, for file contents that aren't text (images).</summary>
     public static async Task<byte[]> RunBytesAsync(string workDir, IReadOnlyList<string> args, CancellationToken ct = default)
     {
-        using var proc = await StartAsync(workDir, args);
-        using var cancellation = StopOnCancellation(proc, ct);
-        using var output = proc.StandardOutput;
-        using var error = proc.StandardError;
-        using var buffer = new MemoryStream();
-        var stdout = output.BaseStream.CopyToAsync(buffer, ct);
-        var stderr = error.ReadToEndAsync(ct);
-        await proc.WaitForExitAsync(ct);
-        await stdout;
-        if (proc.ExitCode != 0) throw new GitException((await stderr).Trim(), proc.ExitCode, string.Join(' ', args));
-        return buffer.ToArray();
+        var (code, bytes, error) = await RunWithOutputAsync(workDir, args, ct, async (_, output) =>
+        {
+            using var buffer = new MemoryStream();
+            await output.BaseStream.CopyToAsync(buffer, ct).ConfigureAwait(false);
+            return buffer.ToArray();
+        });
+        if (code != 0) throw new GitException(error.Trim(), code, string.Join(' ', args));
+        return bytes;
     }
 
     /// <summary>
@@ -56,40 +47,29 @@ public static class GitRunner
     /// </summary>
     public static async Task<string> RunBoundedTextAsync(string workDir, IReadOnlyList<string> args, long maxBytes, CancellationToken ct = default)
     {
-        using var proc = await StartAsync(workDir, args);
-        using var cancellation = StopOnCancellation(proc, ct);
-        using var output = proc.StandardOutput;
-        using var error = proc.StandardError;
-        using var buffer = new MemoryStream();
-        var stderr = error.ReadToEndAsync(ct);
-        var chunk = new byte[8192];
-        var binary = false;
-        var tooLarge = false;
-        while (true)
+        var (code, text, error) = await RunWithOutputAsync(workDir, args, ct, async (proc, output) =>
         {
-            var read = await output.BaseStream.ReadAsync(chunk, ct).ConfigureAwait(false);
-            if (read == 0) break;
-            var remaining = maxBytes - buffer.Length;
-            var probe = Math.Min(remaining, BinaryProbeSize - buffer.Length);
-            if (probe > 0 && chunk.AsSpan(0, (int)Math.Min(read, probe)).Contains((byte)0))
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            while (true)
             {
-                binary = true;
-                break;
+                var read = await output.BaseStream.ReadAsync(chunk, ct).ConfigureAwait(false);
+                if (read == 0) break;
+                var remaining = maxBytes - buffer.Length;
+                var probe = Math.Min(remaining, BinaryProbeSize - buffer.Length);
+                if (probe > 0 && chunk.AsSpan(0, (int)Math.Min(read, probe)).Contains((byte)0))
+                {
+                    Stop(proc);
+                    return "\0";
+                }
+                if (read > remaining)
+                    throw new IOException($"File is too large to diff (exceeds {maxBytes / (1024 * 1024)} MB).");
+                buffer.Write(chunk, 0, read);
             }
-            if (read > remaining)
-            {
-                tooLarge = true;
-                break;
-            }
-            buffer.Write(chunk, 0, read);
-        }
-        if (binary || tooLarge) Stop(proc);
-        await proc.WaitForExitAsync(ct).ConfigureAwait(false);
-        if (binary) return "\0";
-        if (tooLarge)
-            throw new IOException($"File is too large to diff (exceeds {maxBytes / (1024 * 1024)} MB).");
-        if (proc.ExitCode != 0) throw new GitException((await stderr).Trim(), proc.ExitCode, string.Join(' ', args));
-        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+            return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+        }).ConfigureAwait(false);
+        if (text != "\0" && code != 0) throw new GitException(error.Trim(), code, string.Join(' ', args));
+        return text;
     }
 
     /// <summary>
@@ -98,53 +78,58 @@ public static class GitRunner
     public static async Task ReadLinesAsync(string workDir, IReadOnlyList<string> args, Func<string, bool> onLine,
         CancellationToken ct = default, params int[] okExitCodes)
     {
-        using var proc = await StartAsync(workDir, args);
-        using var cancellation = StopOnCancellation(proc, ct);
-        using var output = proc.StandardOutput;
-        using var error = proc.StandardError;
-        var stderr = error.ReadToEndAsync(ct);
-        var stoppedEarly = false;
-        while (await output.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+        var (code, stoppedEarly, error) = await RunWithOutputAsync(workDir, args, ct, async (proc, output) =>
         {
-            if (!onLine(line))
+            while (await output.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
             {
-                stoppedEarly = true;
+                if (onLine(line)) continue;
                 Stop(proc);
-                break;
+                return true;
             }
-        }
-        await proc.WaitForExitAsync(ct).ConfigureAwait(false);
-        if (!stoppedEarly && proc.ExitCode != 0 && Array.IndexOf(okExitCodes, proc.ExitCode) < 0)
-        {
-            var err = (await stderr).Trim();
-            throw new GitException(err, proc.ExitCode, string.Join(' ', args));
-        }
+            return false;
+        }).ConfigureAwait(false);
+        if (!stoppedEarly && code != 0 && Array.IndexOf(okExitCodes, code) < 0)
+            throw new GitException(error.Trim(), code, string.Join(' ', args));
     }
 
     /// <summary>Writes <paramref name="input"/> to stdin while <paramref name="read"/> consumes stdout, for <c>--batch</c> commands.</summary>
     public static async Task<T> RunPipedAsync<T>(string workDir, IReadOnlyList<string> args, string input,
         Func<Stream, CancellationToken, Task<T>> read, CancellationToken ct = default)
     {
-        using var proc = await StartAsync(workDir, args, keepInput: true);
+        var (code, result, error) = await RunWithOutputAsync(workDir, args, ct, (_, output) => read(output.BaseStream, ct), input);
+        if (code != 0) throw new GitException(error.Trim(), code, string.Join(' ', args));
+        return result;
+    }
+
+    private static async Task<(int ExitCode, T Value, string Error)> RunWithOutputAsync<T>(
+        string workDir, IEnumerable<string> args, CancellationToken ct,
+        Func<Process, StreamReader, Task<T>> read, string? input = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var proc = await StartAsync(workDir, args, keepInput: input != null).ConfigureAwait(false);
         using var cancellation = StopOnCancellation(proc, ct);
         using var output = proc.StandardOutput;
         using var error = proc.StandardError;
         var stderr = error.ReadToEndAsync(ct);
-        T result;
+        var write = input == null ? Task.CompletedTask : WriteAndCloseAsync(proc.StandardInput, input, ct);
         try
         {
-            var write = WriteAndCloseAsync(proc.StandardInput, input, ct);
-            result = await read(output.BaseStream, ct);
-            await write;
+            var result = await read(proc, output).ConfigureAwait(false);
+            await write.ConfigureAwait(false);
+            await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+            var message = await stderr.ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            return (proc.ExitCode, result, message);
         }
         catch
         {
+            // A failed reader can leave git blocked on stdout and our writer blocked on stdin.
+            // Stop the producer first, then observe both tasks without masking the original error.
             Stop(proc);
+            await Task.WhenAll(write, stderr).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            ct.ThrowIfCancellationRequested();
             throw;
         }
-        await proc.WaitForExitAsync(ct);
-        if (proc.ExitCode != 0) throw new GitException((await stderr).Trim(), proc.ExitCode, string.Join(' ', args));
-        return result;
     }
 
     private static async Task WriteAndCloseAsync(StreamWriter input, string text, CancellationToken ct)
