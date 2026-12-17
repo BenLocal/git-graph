@@ -1,6 +1,7 @@
 using Avalonia.Media;
 using GitGraph.Core.Diff;
 using TextMateSharp.Grammars;
+using TextMateSharp.Internal.Grammars;
 using TextMateSharp.Internal.Grammars.Reader;
 using TextMateSharp.Internal.Types;
 using TextMateSharp.Registry;
@@ -37,6 +38,7 @@ public static class SyntaxHighlighter
 {
     private const int MaxLines = 20_000, MaxLineLength = 2_000;
     private static readonly TimeSpan LineTimeLimit = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan RetryTimeLimit = TimeSpan.FromMilliseconds(250);
 
     private static readonly Lock Gate = new();
     private static readonly RegistryOptions Options = new(ThemeName.DarkPlus);
@@ -87,7 +89,8 @@ public static class SyntaxHighlighter
             CacheOrder.AddFirst(key);
             return hit;
         }
-        var result = Tokenize(grammar, list, ct);
+        var result = Tokenize(grammar, list, ct, out var complete);
+        if (!complete) return result;
         Cache[key] = result;
         CacheOrder.AddFirst(key);
         if (CacheOrder.Count > CacheSize)
@@ -104,7 +107,7 @@ public static class SyntaxHighlighter
         try
         {
             lock (Gate)
-                return GrammarFor(path) is { } grammar ? Tokenize(grammar, lines.Take(MaxLines), ct) : new Dictionary<int, SyntaxSpan[]>();
+                return GrammarFor(path) is { } grammar ? Tokenize(grammar, lines.Take(MaxLines), ct, out _) : new Dictionary<int, SyntaxSpan[]>();
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -160,8 +163,9 @@ public static class SyntaxHighlighter
         public IRawTheme GetDefaultTheme() => inner.GetDefaultTheme();
     }
 
-    private static Dictionary<int, SyntaxSpan[]> Tokenize(IGrammar grammar, IEnumerable<(int Number, string Text)> lines, CancellationToken ct)
+    private static Dictionary<int, SyntaxSpan[]> Tokenize(IGrammar grammar, IEnumerable<(int Number, string Text)> lines, CancellationToken ct, out bool complete)
     {
+        complete = true;
         var result = new Dictionary<int, SyntaxSpan[]>();
         IStateStack? state = null;
         var spans = new List<SyntaxSpan>();
@@ -170,6 +174,17 @@ public static class SyntaxHighlighter
             ct.ThrowIfCancellationRequested();
             if (text.Length > MaxLineLength) continue;
             var tokens = grammar.TokenizeLine(text, state, LineTimeLimit);
+            // A cold grammar can time out inside a string. Never carry a partial stack into the next line.
+            if (tokens is TokenizeLineResult { StoppedEarly: true })
+            {
+                ct.ThrowIfCancellationRequested();
+                tokens = grammar.TokenizeLine(text, state, RetryTimeLimit);
+                if (tokens is TokenizeLineResult { StoppedEarly: true })
+                {
+                    complete = false;
+                    continue;
+                }
+            }
             state = tokens.RuleStack;
             spans.Clear();
             foreach (var token in tokens.Tokens)

@@ -7,6 +7,25 @@ namespace GitGraph.App.Tests;
 
 public sealed class SyntaxHighlighterTests
 {
+    [Fact]
+    public void JavaScript_template_literals_preserve_comment_colours_on_both_sides()
+    {
+        const string prefix = """
+            // Lookup
+            export function lookup(id) {
+                return client.get(`/items/${id}`)
+            }
+            // Lookup
+            """;
+        var diff = TextDiff.Build(prefix + "\nlookup(1);\n", prefix + "\nlookup(2);\n");
+        var syntax = SyntaxHighlighter.Highlight("api.js", diff);
+
+        var comment = syntax.Line(old: false, 1);
+        Assert.NotNull(comment);
+        Assert.Equal(comment, syntax.Line(old: true, 5));
+        Assert.Equal(comment, syntax.Line(old: false, 5));
+    }
+
     [Theory]
     [InlineData("Dockerfile", "FROM alpine:3.20")]
     [InlineData("containers/Dockerfile", "FROM alpine:3.20")]
