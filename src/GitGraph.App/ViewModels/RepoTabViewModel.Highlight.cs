@@ -49,6 +49,7 @@ public partial class RepoTabViewModel
     /// <summary>Marks every loaded row the highlighted ref doesn't lead to; called again after each rebuild.</summary>
     private void ApplyHighlight()
     {
+        if (_highlightRef is null && !IsHighlighting) return;
         var target = _highlightRef is null ? null : _refs.FirstOrDefault(r => r.FullName == _highlightRef);
         if (target is null)
         {

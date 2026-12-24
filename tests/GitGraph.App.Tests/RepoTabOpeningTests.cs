@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using GitGraph.App.Controls;
 using GitGraph.App.ViewModels;
 using GitGraph.App.Views;
 using GitGraph.Core.Workspaces;
@@ -46,6 +48,18 @@ public sealed class RepoTabOpeningTests
                 Dispatcher.UIThread.RunJobs();
                 var readingPosition = scroll.Offset.Y;
                 Assert.Equal(700, readingPosition);
+                window.UpdateLayout();
+                var visible = list.GetVisualDescendants().OfType<GraphCell>().Where(c => c.IsEffectivelyVisible).ToList();
+                Assert.NotEmpty(visible);
+                foreach (var cell in visible)
+                {
+                    var row = Assert.IsType<CommitRowViewModel>(cell.DataContext);
+                    Assert.Same(row.Graph, cell.Row);
+                    Assert.Equal(tab.GraphWidth, cell.Width);
+                    var container = Assert.IsType<ListBoxItem>(list.ContainerFromItem(row));
+                    var subject = Assert.Single(container.GetVisualDescendants().OfType<RowText>(), t => t.Classes.Contains("subject"));
+                    Assert.Equal(row.Subject, subject.Text);
+                }
 
                 workspace.OpenTab(other.Path, pin: true);
                 var otherTab = Assert.IsType<RepoTabViewModel>(workspace.SelectedTab);

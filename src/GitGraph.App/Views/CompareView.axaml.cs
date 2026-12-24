@@ -214,15 +214,7 @@ public partial class CompareView : UserControl
         var height = from.Top(index + 1) - top;
         var position = index + (height > 0 ? Math.Clamp((y - top) / height, 0, 1) : 0);
 
-        var mapped = (double)(fromOld ? _vm.NewLines.Count : _vm.OldLines.Count);
-        foreach (var b in _vm.Blocks)
-        {
-            var (s, c) = fromOld ? (b.OldStart, b.OldCount) : (b.NewStart, b.NewCount);
-            var (ds, dc) = fromOld ? (b.NewStart, b.NewCount) : (b.OldStart, b.OldCount);
-            if (c == 0 || position >= s + c) continue;
-            mapped = ds + (position - s) * dc / c;
-            break;
-        }
+        var mapped = TextDiff.MapPosition(_vm.Blocks, fromOld, position);
         var line = (int)Math.Floor(mapped);
         var lineTop = to.Top(line);
         return lineTop + (mapped - line) * (to.Top(line + 1) - lineTop);

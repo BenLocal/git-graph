@@ -31,15 +31,16 @@ public sealed class DiffPane
     {
         _editor = editor;
         _old = old;
-        editor.TextArea.TextView.BackgroundRenderers.Add(new Backgrounds(this));
+        TextView = editor.TextArea.TextView;
+        TextView.BackgroundRenderers.Add(new Backgrounds(this));
         _note = new LineNoteRenderer(editor);
-        editor.TextArea.TextView.LineTransformers.Add(new SyntaxColours(editor, number =>
+        TextView.LineTransformers.Add(new SyntaxColours(editor, number =>
             number <= _lines.Count && (_old ? _lines[number - 1].OldLine : _lines[number - 1].NewLine) is { } n ? _syntax.Line(_old, n) : null));
         editor.ActualThemeVariantChanged += (_, _) => ApplyTheme();
         ApplyTheme();
     }
 
-    public TextView TextView => _editor.TextArea.TextView;
+    public TextView TextView { get; }
 
     /// <summary>Shows one side's lines; <paramref name="blocks"/> come from <see cref="TextDiff.Blocks"/>.</summary>
     public void Load(IReadOnlyList<DiffLine> lines, IReadOnlyList<DiffBlock> blocks, DiffSyntax syntax)
@@ -87,8 +88,35 @@ public sealed class DiffPane
     public (int Start, int Count) Span(DiffBlock b) => _old ? (b.OldStart, b.OldCount) : (b.NewStart, b.NewCount);
 
     /// <summary>The top of 0-based line <paramref name="line"/> in document coordinates; past the end, the bottom.</summary>
-    public double Top(int line) =>
-        line < _editor.Document.LineCount ? TextView.GetVisualTopByDocumentLine(line + 1) : TextView.DocumentHeight;
+    public double Top(int line)
+    {
+        // Reuse measured positions for visible lines. A fold may break the one-to-one mapping.
+        if (TextView.VisualLinesValid && TextView.VisualLines is { Count: > 0 } visible)
+        {
+            var index = line + 1 - visible[0].FirstDocumentLine.LineNumber;
+            if ((uint)index < (uint)visible.Count && visible[index].FirstDocumentLine.LineNumber == line + 1)
+                return visible[index].VisualTop;
+        }
+        return line < TextView.Document.LineCount ? TextView.GetVisualTopByDocumentLine(line + 1) : TextView.DocumentHeight;
+    }
+
+    // Block bottoms are ordered even with wrapping and folding. Keep zero-height changes on the boundary.
+    internal int FirstBlockAt(double y)
+    {
+        if (y <= 0 || _blocks.Count == 0 || TextView.DocumentHeight <= 0) return 0;
+        // Convert pixels to a document line once, then search entirely in line numbers.
+        var line = TextView.GetDocumentLineByVisualTop(Math.Min(y, Math.Max(0, TextView.DocumentHeight - 1))).LineNumber - 1;
+        var lo = 0;
+        var hi = _blocks.Count;
+        while (lo < hi)
+        {
+            var mid = lo + (hi - lo) / 2;
+            var (start, count) = Span(_blocks[mid]);
+            if (start + count < line) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
 
     internal IBrush Brush(string key) => _editor.Brush(key);
 
@@ -182,11 +210,14 @@ public sealed class DiffPane
 
             // A change with nothing on this side: a line where the other side's lines would be.
             var marker = new Pen(pane.Brush(pane._old ? "AddFgBrush" : "DelFgBrush"), 2);
-            foreach (var b in pane._blocks)
+            var scrollTop = textView.VerticalOffset;
+            for (var i = pane.FirstBlockAt(scrollTop - 1); i < pane._blocks.Count; i++)
             {
+                var b = pane._blocks[i];
                 var (start, count) = pane.Span(b);
+                var y = pane.Top(start) - scrollTop;
+                if (y > textView.Bounds.Height + 1) break;
                 if (!b.Changed || count > 0) continue;
-                var y = pane.Top(start) - textView.VerticalOffset;
                 dc.DrawLine(marker, new Point(0, y), new Point(width, y));
             }
 

@@ -39,11 +39,20 @@ public static class GraphLayout
         public bool Dashed = dashed;
     }
 
-    public static List<GraphRow> Build(IReadOnlyList<GraphInput> commits)
+    public static List<GraphRow> Build(IReadOnlyList<GraphInput> commits) => new Cursor().Append(commits);
+
+    /// <summary>Tracks open lanes across consecutive pages of the same ordered history.</summary>
+    public sealed class Cursor
+    {
+        private readonly List<Lane?> _lanes = [];
+        private int _nextColor;
+
+        public List<GraphRow> Append(IReadOnlyList<GraphInput> commits) => Layout(commits, _lanes, ref _nextColor);
+    }
+
+    private static List<GraphRow> Layout(IReadOnlyList<GraphInput> commits, List<Lane?> lanes, ref int nextColor)
     {
         var rows = new List<GraphRow>(commits.Count);
-        var lanes = new List<Lane?>();
-        var nextColor = 0;
 
         foreach (var c in commits)
         {

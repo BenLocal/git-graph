@@ -236,6 +236,27 @@ public class ParserTests
     }
 
     [Fact]
+    public void Scroll_mapping_skips_empty_spans_and_interpolates_replacements_in_both_directions()
+    {
+        DiffBlock[] blocks =
+        [
+            new(true, 0, 0, 0, 2),
+            new(false, 0, 1, 2, 1),
+            new(true, 1, 2, 3, 4),
+            new(false, 3, 1, 7, 1),
+            new(true, 4, 1, 8, 0),
+        ];
+        Assert.Equal(2, TextDiff.MapPosition(blocks, true, 0));
+        Assert.Equal(0, TextDiff.MapPosition(blocks, false, 1));
+        Assert.Equal(4, TextDiff.MapPosition(blocks, true, 1.5));
+        Assert.Equal(1.5, TextDiff.MapPosition(blocks, false, 4));
+        Assert.Equal(7, TextDiff.MapPosition(blocks, true, 3));
+        Assert.Equal(8, TextDiff.MapPosition(blocks, true, 4.5));
+        Assert.Equal(5, TextDiff.MapPosition(blocks, false, 8));
+        Assert.Equal(0, TextDiff.MapPosition([], true, 0));
+    }
+
+    [Fact]
     public void TextDiff_reports_binary_content()
     {
         Assert.True(TextDiff.Build("a\0b", "a").IsBinary);

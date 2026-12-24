@@ -293,6 +293,32 @@ public static class TextDiff
         return blocks;
     }
 
+    /// <summary>Maps a fractional line to the other side of a diff, interpolating within replacements.</summary>
+    public static double MapPosition(IReadOnlyList<DiffBlock> blocks, bool fromOld, double position)
+    {
+        if (blocks.Count == 0) return 0;
+        // Find the first block ending strictly after the position, skipping insertions at the boundary.
+        var lo = 0;
+        var hi = blocks.Count;
+        while (lo < hi)
+        {
+            var mid = lo + (hi - lo) / 2;
+            var b = blocks[mid];
+            var end = fromOld ? b.OldStart + b.OldCount : b.NewStart + b.NewCount;
+            if (end <= position) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo == blocks.Count)
+        {
+            var last = blocks[^1];
+            return fromOld ? last.NewStart + last.NewCount : last.OldStart + last.OldCount;
+        }
+        var block = blocks[lo];
+        return fromOld
+            ? block.NewStart + (position - block.OldStart) * block.NewCount / block.OldCount
+            : block.OldStart + (position - block.NewStart) * block.OldCount / block.NewCount;
+    }
+
     /// <summary>Row ranges [start, end) that contain changes plus their surrounding context, merged when they touch.</summary>
     private static List<(int Start, int End)> Hunks(List<(DiffLine? Old, DiffLine? New)> rows, int context)
     {

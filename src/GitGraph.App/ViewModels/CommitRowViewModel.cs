@@ -20,6 +20,8 @@ public partial class CommitRowViewModel : ObservableObject
         IsUncommitted = isUncommitted;
     }
 
+    // A history is replaced or extended, never reordered in place.
+    internal int Index { get; set; }
     public CommitInfo Commit { get; }
     public GraphRow Graph { get; }
     public bool IsHead { get; }

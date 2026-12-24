@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Collections;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -213,7 +214,7 @@ public partial class RepoTabViewModel : TabViewModel
     partial void OnBranchLabelChanged(string? value) => Subtitle = value;
 
     [ObservableProperty]
-    private ObservableCollection<CommitRowViewModel> _rows = [];
+    private AvaloniaList<CommitRowViewModel> _rows = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCompare))]
@@ -300,6 +301,25 @@ public partial class RepoTabViewModel : TabViewModel
 
     // What the last rebuild showed; a refresh that reads the same skips rebuilding the rows.
     private string? _shownSignature;
+    private int _shownCommitCount;
+    private GraphLayout.Cursor _layout = new();
+
+    // The hash fixes a commit's contents, but filtering or a shallow clone can change its visible parents.
+    private bool HasSamePrefix(List<CommitInfo> commits)
+    {
+        if (commits.Count < _shownCommitCount) return false;
+        var i = 0;
+        foreach (var row in Rows)
+        {
+            if (!row.IsCommit) continue;
+            var previous = row.Commit;
+            var current = commits[i++];
+            if (previous.Hash != current.Hash || previous.Parents.Count != current.Parents.Count) return false;
+            for (var p = 0; p < previous.Parents.Count; p++)
+                if (previous.Parents[p] != current.Parents[p]) return false;
+        }
+        return i == _shownCommitCount;
+    }
 
     private async Task InitAsync()
     {
@@ -351,7 +371,7 @@ public partial class RepoTabViewModel : TabViewModel
         if (string.IsNullOrEmpty(value))
         {
             _findDebounce?.Stop();
-            ApplyFind(jump: false);
+            ApplyFind();
             return;
         }
         if (_findDebounce is null)
@@ -360,7 +380,7 @@ public partial class RepoTabViewModel : TabViewModel
             _findDebounce.Tick += (_, _) =>
             {
                 _findDebounce.Stop();
-                if (!_disposed) ApplyFind(jump: false);
+                if (!_disposed) ApplyFind();
             };
         }
         _findDebounce.Stop();
@@ -421,17 +441,23 @@ public partial class RepoTabViewModel : TabViewModel
             _lastRefresh = DateTime.UtcNow;
             // Comments change without changing the rows (made in the details, or fetched), so they aren't in the signature.
             _commentCounts = commentsTask.Result;
-            var signature = Signature(commitsTask.Result, refsTask.Result, head, uncommitted);
-            if (signature == _shownSignature && Rows.Count > 0)
+            var commits = commitsTask.Result;
+            var signature = Signature(refsTask.Result, head, uncommitted);
+            var samePrefix = Rows.Count > 0 && signature == _shownSignature && HasSamePrefix(commits);
+            if (samePrefix && commits.Count == _shownCommitCount)
             {
+                HasMore = commits.Count >= _maxCount;
                 // The working tree can change without changing the count; the details check their own list.
                 if (SelectedRow is { IsUncommitted: true }) ShowDetails(fromRefresh: true);
                 ShowCommentCounts();
                 LoadError = null;
                 return;
             }
+            // Filtered histories may gain edges to parents that weren't on the preceding page.
+            var skip = samePrefix && !IsFiltered ? _shownCommitCount : 0;
+            Build(commits, refsTask.Result, head, uncommitted, skip);
+            _shownCommitCount = commits.Count;
             _shownSignature = signature;
-            Build(commitsTask.Result, refsTask.Result, head, uncommitted);
             ShowCommentCounts();
             if (_showConflicts)
             {
@@ -458,28 +484,27 @@ public partial class RepoTabViewModel : TabViewModel
         await RefreshAsync();
     }
 
-    /// <summary>Everything the rows are built from, as one string to compare with the last build.</summary>
-    private string Signature(List<CommitInfo> commits, List<GitRef> refs, HeadInfo head, int uncommitted)
+    /// <summary>Inputs other than the history that affect the graph and its labels.</summary>
+    private string Signature(List<GitRef> refs, HeadInfo head, int uncommitted)
     {
         var sb = new System.Text.StringBuilder();
         sb.Append(head.Hash).Append('|').Append(head.Branch).Append('|').Append(uncommitted).Append('|').Append(ShowRemotes)
             .Append('|').Append(CurrentFilter()).Append('\n');
-        foreach (var c in commits) sb.Append(c.Hash).Append(' ').AppendJoin(',', c.Parents).Append('\n');
         foreach (var r in refs) sb.Append(r.FullName).Append(' ').Append(r.Target).Append(' ').Append(r.Upstream).Append(r.IsHead).Append('\n');
         foreach (var st in _stashes) sb.Append(st.Name).Append(' ').Append(st.Hash).Append('\n');
         foreach (var w in _worktrees) sb.Append(w.Path).Append(' ').Append(w.Head).Append('\n');
         return sb.ToString();
     }
 
-    private void Build(List<CommitInfo> commits, List<GitRef> refs, HeadInfo head, int uncommitted)
+    private void Build(List<CommitInfo> commits, List<GitRef> refs, HeadInfo head, int uncommitted, int skip)
     {
         // Each stash sits just above the commit it was made on, on a dashed line of its own, as in vscode-git-graph.
         // A stash whose commit isn't loaded yet appears once scrolling reaches it.
         // A filtered list shows matching commits only, so no stashes.
         var commitFilter = CurrentFilter();
         var stashesByBase = (commitFilter is null ? _stashes : []).ToLookup(st => st.BaseHash);
-        var entries = new List<(CommitInfo Commit, StashEntry? Stash)>(commits.Count + _stashes.Count);
-        foreach (var c in commits)
+        var entries = new List<(CommitInfo Commit, StashEntry? Stash)>(commits.Count - skip + _stashes.Count);
+        foreach (var c in commits.Skip(skip))
         {
             foreach (var st in stashesByBase[c.Hash])
                 entries.Add((new CommitInfo(st.Hash, [st.BaseHash], st.AuthorName, st.AuthorEmail, st.Date, st.Message), st));
@@ -487,7 +512,7 @@ public partial class RepoTabViewModel : TabViewModel
         }
 
         var inputs = new List<GraphInput>(entries.Count + 1);
-        var hasUncommitted = uncommitted > 0;
+        var hasUncommitted = skip == 0 && uncommitted > 0;
         // Filtered out, HEAD has no row for the uncommitted changes to hang from.
         if (hasUncommitted)
             inputs.Add(new GraphInput(UncommittedHash,
@@ -496,14 +521,15 @@ public partial class RepoTabViewModel : TabViewModel
         var shown = commitFilter is { DropsParents: true } ? commits.Select(c => c.Hash).ToHashSet() : null;
         inputs.AddRange(entries.Select(e => new GraphInput(e.Commit.Hash,
             shown is null ? e.Commit.Parents : e.Commit.Parents.Where(shown.Contains).ToList(), Dashed: e.Stash != null)));
-        var graph = GraphLayout.Build(inputs);
+        if (skip == 0) _layout = new GraphLayout.Cursor();
+        var graph = _layout.Append(inputs);
 
         var refsByTarget = refs.Where(r => ShowRemotes || r.Kind != RefKind.RemoteBranch).ToLookup(r => r.Target);
         var otherWorktrees = _worktrees
             .Where(w => !WorkspaceViewModel.PathEquals(w.Path, Path) && w.Head != null && !w.IsBare)
             .ToLookup(w => w.Head!);
 
-        var rows = new ObservableCollection<CommitRowViewModel>();
+        var rows = new AvaloniaList<CommitRowViewModel>();
         var maxLanes = 1;
         var g = 0;
         if (hasUncommitted)
@@ -526,6 +552,11 @@ public partial class RepoTabViewModel : TabViewModel
             var row = new CommitRowViewModel(this, c, gr, c.Hash == head.Hash, false);
             // As in vscode-git-graph, a local branch and its remote copies on the same commit share one label
             // ("main │ origin"); remote branches without a local one get their own.
+            if (!refsByTarget.Contains(c.Hash) && !otherWorktrees.Contains(c.Hash))
+            {
+                rows.Add(row);
+                continue;
+            }
             var atCommit = refsByTarget[c.Hash].OrderBy(r => r.Kind).ThenByDescending(r => r.IsHead).ToList();
             var merged = new HashSet<GitRef>();
             foreach (var r in atCommit)
@@ -546,11 +577,26 @@ public partial class RepoTabViewModel : TabViewModel
             rows.Add(row);
         }
 
-        // The next page keeps every row above it as it was (the layout of a row depends only on the rows before it):
-        // add the new rows to the list instead of replacing it, so the rows on screen aren't rebuilt.
+        var firstIndex = skip > 0 ? Rows.Count : 0;
+        for (var i = 0; i < rows.Count; i++) rows[i].Index = firstIndex + i;
+        var width = Math.Max(GraphCell.WidthFor(Math.Min(maxLanes, 24)), 52);
+        if (skip > 0)
+        {
+            // The existing selection, comparison, range and details stay attached to the same rows.
+            Rows.AddRange(rows);
+            if (SelectedRow is { IsUncommitted: true }) ShowDetails(fromRefresh: true);
+            GraphWidth = Math.Max(GraphWidth, width);
+            HasMore = commits.Count >= _maxCount;
+            _refs = refs;
+            ApplyFind();
+            ApplyHighlight();
+            return;
+        }
+
+        // Even a full layout can keep the visible controls if its prefix is unchanged.
         if (Rows.Count > 0 && rows.Count > Rows.Count && Rows.Select((r, i) => SameRow(r, rows[i])).All(same => same))
         {
-            foreach (var row in rows.Skip(Rows.Count)) Rows.Add(row);
+            Rows.AddRange(rows.Skip(Rows.Count).ToArray());
             rows = Rows;
         }
 
@@ -561,7 +607,7 @@ public partial class RepoTabViewModel : TabViewModel
         _range = rows.Where(r => rangeHashes.Contains(r.Hash)).ToList();
         foreach (var r in _range) r.IsInRange = true;
         // At least wide enough for the "Graph" column heading.
-        GraphWidth = Math.Max(GraphCell.WidthFor(Math.Min(maxLanes, 24)), 52);
+        GraphWidth = width;
         _rebuilding = true;
         try
         {
@@ -583,7 +629,7 @@ public partial class RepoTabViewModel : TabViewModel
         finally { _rebuilding = false; }
         // Once, for the row selected after the rebuild; the same commit as before keeps its details as they are.
         ShowDetails(fromRefresh: true);
-        ApplyFind(jump: false);
+        ApplyFind();
         _refs = refs;
         ApplyHighlight();
     }
@@ -631,7 +677,7 @@ public partial class RepoTabViewModel : TabViewModel
         if (CompareRow != null && CompareRow != row)
         {
             // Older commit on the left, so the diff reads as "what changed going forward".
-            var (older, newer) = Rows.IndexOf(CompareRow) > Rows.IndexOf(row) ? (CompareRow, row) : (row, CompareRow);
+            var (older, newer) = CompareRow.Index > row.Index ? (CompareRow, row) : (row, CompareRow);
             Details.ShowCompare(older.Commit, newer.IsUncommitted ? null : newer.Commit);
             return;
         }
@@ -696,24 +742,29 @@ public partial class RepoTabViewModel : TabViewModel
         ShowDetails();
     }
 
-    private void ApplyFind(bool jump)
+    // Keep the matching indices in display order so repeated F3 presses never scan the history.
+    private readonly List<int> _matches = [];
+
+    private void ApplyFind()
     {
-        // Filters typed in the box apply on Enter; until then nothing is matched against them.
-        if (FindQuery.Parse(FindText) is { HasFilters: true } or { Problem: not null })
+        var filter = FindQuery.Parse(FindText) is { HasFilters: true } or { Problem: not null };
+        var text = FindText.Trim();
+        if (filter || text.Length == 0)
         {
-            foreach (var r in Rows) r.IsMatch = false;
-            FindStatus = "Enter to filter";
+            foreach (var i in _matches)
+                if (i < Rows.Count) Rows[i].IsMatch = false;
+            _matches.Clear();
+            FindStatus = filter ? "Enter to filter" : null;
             return;
         }
-        var text = FindText.Trim();
-        var matches = 0;
-        foreach (var r in Rows)
+        _matches.Clear();
+        for (var i = 0; i < Rows.Count; i++)
         {
-            r.IsMatch = text.Length > 0 && !r.IsUncommitted && Matches(r, text);
-            if (r.IsMatch) matches++;
+            var row = Rows[i];
+            row.IsMatch = !row.IsUncommitted && Matches(row, text);
+            if (row.IsMatch) _matches.Add(i);
         }
-        FindStatus = text.Length == 0 ? null : matches == 0 ? "No matches" : matches == 1 ? "1 match" : $"{matches} matches";
-        if (jump) FindNext();
+        FindStatus = _matches.Count switch { 0 => "No matches", 1 => "1 match", _ => $"{_matches.Count} matches" };
     }
 
     private static bool Matches(CommitRowViewModel r, string text) =>
@@ -730,17 +781,16 @@ public partial class RepoTabViewModel : TabViewModel
 
     private void StepFind(int dir)
     {
-        if (Rows.Count == 0) return;
-        var start = SelectedRow is null ? (dir > 0 ? -1 : Rows.Count) : Rows.IndexOf(SelectedRow);
-        for (var i = 1; i <= Rows.Count; i++)
+        if (_findDebounce?.IsEnabled == true)
         {
-            var idx = ((start + dir * i) % Rows.Count + Rows.Count) % Rows.Count;
-            if (Rows[idx].IsMatch)
-            {
-                SelectedRow = Rows[idx];
-                return;
-            }
+            _findDebounce.Stop();
+            ApplyFind();
         }
+        if (_matches.Count == 0) return;
+        var start = SelectedRow?.Index ?? -1;
+        var match = _matches.BinarySearch(start);
+        var next = match >= 0 ? match + dir : ~match + (dir < 0 ? -1 : 0);
+        SelectedRow = Rows[_matches[(next + _matches.Count) % _matches.Count]];
     }
 
     // ---- File watching -----------------------------------------------------------------------

@@ -28,12 +28,28 @@ public sealed class CommitListPagingTests
             var rows = tab.Rows.ToList();
             tab.SelectedRow = tab.Rows[5];
 
+            tab.FindText = "topic work";
+            var additions = new List<int>();
+            shown.CollectionChanged += (_, e) => additions.Add(e.NewItems?.Count ?? 0);
             await tab.LoadMoreCommand.ExecuteAsync(null);
+            Assert.Equal([23], additions);
             Assert.Same(shown, tab.Rows);
             Assert.Equal(423, tab.Rows.Count);
             Assert.Equal(rows, tab.Rows.Take(400));
             Assert.Same(rows[5], tab.SelectedRow);
             Assert.Equal("first", tab.Rows[^1].Subject);
+
+            Assert.Equal("1 match", tab.FindStatus);
+            tab.FindNext();
+            Assert.Equal("topic work", tab.SelectedRow?.Subject);
+            tab.FindText = "commit 41";
+            tab.FindPrevious();
+            Assert.Equal("commit 41", tab.SelectedRow?.Subject);
+            tab.FindNext();
+            Assert.Equal("commit 419", tab.SelectedRow?.Subject);
+            tab.FindText = "";
+            Assert.DoesNotContain(tab.Rows, row => row.IsMatch);
+            tab.SelectedRow = rows[5];
 
             // Anything else that changes the rows replaces them.
             temp.Write("new.txt", "new\n");

@@ -239,85 +239,100 @@
 
     <!-- The graph -->
     <Panel x:Name="Graph" Grid.Row="2">
-      <ListBox x:Name="CommitList" Classes="dense pills" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+      <ListBox x:Name="CommitList" Classes="pills" Background="Transparent" BorderThickness="0" Padding="0" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
                AutoScrollToSelectedItem="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:CommitRowViewModel">
-            <Grid Classes="commit" Classes.uncommitted="{Binding IsUncommitted}" Classes.stash="{Binding IsStash}" Classes.match="{Binding IsMatch}"
-                  Classes.compare="{Binding IsCompareTarget}" Classes.inrange="{Binding IsInRange}" Classes.dimmed="{Binding IsDimmed}"
-                  ColumnDefinitions="Auto,*,140,150,84" Height="{DynamicResource RowHeight}" ContextFlyout="{StaticResource CommitMenu}">
+        <!-- Keep the row visuals on the recycled container as its data context changes. -->
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Template">
+              <ControlTemplate x:DataType="vm:CommitRowViewModel">
+                <Border Name="CommitBackground" CornerRadius="6" Background="Transparent">
+                  <Grid Classes="commit" Classes.uncommitted="{Binding IsUncommitted}" Classes.stash="{Binding IsStash}" Classes.match="{Binding IsMatch}"
+                        Classes.compare="{Binding IsCompareTarget}" Classes.inrange="{Binding IsInRange}" Classes.dimmed="{Binding IsDimmed}"
+                        ColumnDefinitions="Auto,*,140,150,84" Height="{DynamicResource RowHeight}" ContextFlyout="{StaticResource CommitMenu}">
 
-              <ctl:GraphCell Row="{Binding Graph}" IsHead="{Binding IsHead}"
-                             Width="{Binding $parent[ListBox].((vm:RepoTabViewModel)DataContext).GraphWidth}" />
+                    <ctl:GraphCell Row="{Binding Graph}" IsHead="{Binding IsHead}"
+                                   Width="{Binding $parent[ListBox].((vm:RepoTabViewModel)DataContext).GraphWidth}" />
 
-              <DockPanel Grid.Column="1" Margin="4,0,12,0">
-                <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Badges}" IsVisible="{Binding HasBadges}"
-                              VerticalAlignment="Center" Margin="0,0,8,0">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <StackPanel Orientation="Horizontal" Spacing="4" />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:RefBadgeViewModel">
-                      <Border Classes="badge" Classes.local="{Binding IsLocal}" Classes.remote="{Binding IsRemote}"
-                              Classes.tag="{Binding IsTag}" Classes.wt="{Binding IsWorktree}" Classes.stash="{Binding IsStash}" Classes.current="{Binding IsCurrent}"
-                              ToolTip.Tip="{Binding Tooltip}" ContextFlyout="{StaticResource RefMenu}">
-                        <StackPanel Orientation="Horizontal">
-                          <Border Classes="refblock">
-                            <Panel>
-                              <LucideIcon Kind="GitBranch" IsVisible="{Binding IsLocal}" />
-                              <LucideIcon Kind="Cloud" IsVisible="{Binding IsRemote}" />
-                              <LucideIcon Kind="Tag" IsVisible="{Binding IsTag}" />
-                              <LucideIcon Kind="FolderTree" IsVisible="{Binding IsWorktree}" />
-                              <LucideIcon Kind="Archive" IsVisible="{Binding IsStash}" />
-                            </Panel>
-                          </Border>
-                          <TextBlock Classes="name" Text="{Binding Text}" Margin="5,0,5,0" />
-                          <!-- Remotes with the same branch on this commit: "main │ origin" -->
-                          <ItemsControl ItemsSource="{Binding Remotes}" IsVisible="{Binding HasRemotes}">
-                            <ItemsControl.ItemsPanel>
-                              <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" />
-                              </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate x:DataType="x:String">
-                                <Border Classes="remote">
-                                  <TextBlock Text="{Binding}" />
+                    <DockPanel Grid.Column="1" Margin="4,0,12,0">
+                      <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Badges}" IsVisible="{Binding HasBadges}"
+                                    VerticalAlignment="Center" Margin="0,0,8,0">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="4" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:RefBadgeViewModel">
+                            <Border Classes="badge" Classes.local="{Binding IsLocal}" Classes.remote="{Binding IsRemote}"
+                                    Classes.tag="{Binding IsTag}" Classes.wt="{Binding IsWorktree}" Classes.stash="{Binding IsStash}" Classes.current="{Binding IsCurrent}"
+                                    ToolTip.Tip="{Binding Tooltip}" ContextFlyout="{StaticResource RefMenu}">
+                              <StackPanel Orientation="Horizontal">
+                                <Border Classes="refblock">
+                                  <Panel>
+                                    <LucideIcon Kind="GitBranch" IsVisible="{Binding IsLocal}" />
+                                    <LucideIcon Kind="Cloud" IsVisible="{Binding IsRemote}" />
+                                    <LucideIcon Kind="Tag" IsVisible="{Binding IsTag}" />
+                                    <LucideIcon Kind="FolderTree" IsVisible="{Binding IsWorktree}" />
+                                    <LucideIcon Kind="Archive" IsVisible="{Binding IsStash}" />
+                                  </Panel>
                                 </Border>
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
-                        </StackPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <!-- Review comments on the commit's diff -->
-                <ContentControl DockPanel.Dock="Right" Content="{Binding CommentMarker}" IsVisible="{Binding CommentMarker, Converter={x:Static ObjectConverters.IsNotNull}}">
-                  <ContentControl.DataTemplates>
-                    <DataTemplate x:DataType="vm:CommitRowViewModel">
-                      <StackPanel Orientation="Horizontal" Spacing="3" Margin="8,0,8,0" VerticalAlignment="Center" ToolTip.Tip="{Binding CommentTip}">
-                        <LucideIcon Kind="MessageSquareText" Size="12" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                        <ctl:RowText Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Text="{Binding CommentCount}" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </DataTemplate>
-                  </ContentControl.DataTemplates>
-                </ContentControl>
-                <ctl:RowText Classes="subject" Text="{Binding Subject}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                             ToolTip.Tip="{Binding Tooltip}" />
-              </DockPanel>
+                                <TextBlock Classes="name" Text="{Binding Text}" Margin="5,0,5,0" />
+                                <!-- Remotes with the same branch on this commit: "main │ origin" -->
+                                <ItemsControl ItemsSource="{Binding Remotes}" IsVisible="{Binding HasRemotes}">
+                                  <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                      <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                  </ItemsControl.ItemsPanel>
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                      <Border Classes="remote">
+                                        <TextBlock Text="{Binding}" />
+                                      </Border>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <!-- Review comments on the commit's diff -->
+                      <ContentControl DockPanel.Dock="Right" Content="{Binding CommentMarker}" IsVisible="{Binding CommentMarker, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <ContentControl.DataTemplates>
+                          <DataTemplate x:DataType="vm:CommitRowViewModel">
+                            <StackPanel Orientation="Horizontal" Spacing="3" Margin="8,0,8,0" VerticalAlignment="Center" ToolTip.Tip="{Binding CommentTip}">
+                              <LucideIcon Kind="MessageSquareText" Size="12" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                              <ctl:RowText Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Text="{Binding CommentCount}" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ContentControl.DataTemplates>
+                      </ContentControl>
+                      <ctl:RowText Classes="subject" Text="{Binding Subject}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Tooltip}" />
+                    </DockPanel>
 
-              <ctl:RowText Grid.Column="2" Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Text="{Binding DateText}" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="0,0,10,0">
-                <ctl:Avatar Email="{Binding AuthorEmail}" AuthorName="{Binding Author}" Width="18" Height="18" VerticalAlignment="Center" />
-                <ctl:RowText Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Text="{Binding Author}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="118" />
-              </StackPanel>
-              <ctl:RowText Grid.Column="4" FontFamily="{StaticResource CodeFont}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource MutedBrush}" Text="{Binding ShortHash}" VerticalAlignment="Center" />
-            </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
+                    <ctl:RowText Grid.Column="2" Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Text="{Binding DateText}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="0,0,10,0">
+                      <ctl:Avatar Email="{Binding AuthorEmail}" AuthorName="{Binding Author}" Width="18" Height="18" VerticalAlignment="Center" />
+                      <ctl:RowText Foreground="{DynamicResource MutedBrush}" FontSize="{DynamicResource FontSizeSmall}" Text="{Binding Author}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="118" />
+                    </StackPanel>
+                    <ctl:RowText Grid.Column="4" FontFamily="{StaticResource CodeFont}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource MutedBrush}" Text="{Binding ShortHash}" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </ControlTemplate>
+            </Setter>
+          </Style>
+          <Style Selector="ListBoxItem:pointerover /template/ Border#CommitBackground">
+            <Setter Property="Background" Value="{DynamicResource HoverWashBrush}" />
+          </Style>
+          <Style Selector="ListBoxItem:selected /template/ Border#CommitBackground">
+            <Setter Property="Background" Value="{DynamicResource SignalWashBrush}" />
+          </Style>
+        </ListBox.Styles>
       </ListBox>
 
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" MaxWidth="460" IsVisible="{Binding IsEmpty}">

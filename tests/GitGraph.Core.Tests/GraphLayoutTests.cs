@@ -93,8 +93,11 @@ public class GraphLayoutTests
 
             for (var page = 1; page <= size; page++)
             {
-                var prefix = GraphLayout.Build(commits[..page]);
+                var cursor = new GraphLayout.Cursor();
+                var prefix = cursor.Append(commits[..page]);
                 Assert.Equal(page, prefix.Count);
+                prefix.AddRange(cursor.Append(commits[page..]));
+                Assert.Equal(size, prefix.Count);
                 for (var row = 0; row < prefix.Count; row++)
                 {
                     var expected = rows[row];
