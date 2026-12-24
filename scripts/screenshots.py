@@ -26,7 +26,6 @@ SHOTS = {
     "full-diff": ("Dark", {}, {"GITGRAPH_SNAPSHOT_SELECT": "0", "GITGRAPH_SNAPSHOT_TAB": "1", "GITGRAPH_SNAPSHOT_FULLDIFF": "1",
                                "GITGRAPH_SNAPSHOT_SCALE": "2"}),
     "contributors": ("Dark", {}, {"GITGRAPH_SNAPSHOT_SELECT": "0", "GITGRAPH_SNAPSHOT_STATS": "1", "GITGRAPH_SNAPSHOT_DELAY": "5"}),
-    "folder": ("Dark", {"folder": True}, {}),
 }
 
 
@@ -35,46 +34,8 @@ def prepare_state(theme, extra):
                    check=True, stdout=subprocess.DEVNULL)
     state_file = DEMO / "state.json"
     state = json.loads(state_file.read_text(encoding="utf-8"))
-    if extra.get("folder"):
-        projects = str((DEMO / "projects").resolve())
-        ws = state["workspaces"][0]
-        ws["openTabs"].append("folder:" + projects)
-        ws["activeTab"] = "folder:" + projects
-        state["folderViews"] = {projects: {"expanded": ["atlas", "atlas/src"], "selected": "atlas/src/tiles.ts", "treeWidth": 300}}
-        # Something worth highlighting in the editor.
-        (DEMO / "projects/atlas/src/tiles.ts").write_text(TILES_TS, encoding="utf-8")
     state_file.write_text(json.dumps(state, indent=2), encoding="utf-8")
     return state_file
-
-
-TILES_TS = """// Tile cache with retry and backoff.
-import { fetchTile } from "./net";
-
-export interface Tile {
-  x: number;
-  y: number;
-  zoom: number;
-  data: Uint8Array;
-}
-
-const cache = new Map<string, Tile>();
-
-export async function loadTile(x: number, y: number, zoom: number): Promise<Tile> {
-  const key = `${zoom}/${x}/${y}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const tile = await fetchTile(x, y, zoom);
-      cache.set(key, tile);
-      return tile;
-    } catch {
-      await new Promise((r) => setTimeout(r, 200 * 2 ** attempt));
-    }
-  }
-  throw new Error(`Tile ${key} failed after 3 attempts`);
-}
-"""
 
 
 def shoot(name, out):

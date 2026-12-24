@@ -105,4 +105,25 @@ public sealed class RepoTabOpeningTests
             return true;
         }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(60));
     }
+
+    [Fact]
+    public async Task Legacy_folder_tabs_in_saved_config_are_skipped_on_restore()
+    {
+        using var repo = new TempRepo();
+        var host = new FakeHost();
+        var config = new WorkspaceConfig
+        {
+            Name = "Legacy",
+            Folders = [repo.Path],
+            OpenTabs = ["folder:" + repo.Path, repo.Path],
+            ActiveTab = "folder:" + repo.Path,
+        };
+        using var workspace = new WorkspaceViewModel(config, host) { IsCurrent = true };
+        await workspace.EnsureScannedAsync();
+
+        var tab = Assert.IsType<RepoTabViewModel>(Assert.Single(workspace.Tabs));
+        Assert.Equal(repo.Path, tab.Path);
+        Assert.Same(tab, workspace.SelectedTab);
+        Assert.Empty(host.Errors);
+    }
 }

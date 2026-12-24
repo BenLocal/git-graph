@@ -29,21 +29,6 @@ public sealed class GitRepository(string path)
         return r.ExitCode == 0 ? r.StdOut.Trim() : null;
     }
 
-    /// <summary>
-    /// The top of the work tree <paramref name="dir"/> is in, spelled the way <paramref name="dir"/> is; null outside
-    /// one. Unlike --show-toplevel, symlinks on the way stay as they are (/var stays /var on macOS, not /private/var),
-    /// so the result can be compared with paths the user opened.
-    /// </summary>
-    public static async Task<string?> FindTopLevelAsWrittenAsync(string dir, CancellationToken ct = default)
-    {
-        var r = await GitRunner.RunRawAsync(dir, ["rev-parse", "--show-prefix"], ct);
-        if (r.ExitCode != 0) return null;
-        var top = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(dir));
-        foreach (var _ in r.StdOut.Trim().Split('/', StringSplitOptions.RemoveEmptyEntries))
-            top = System.IO.Path.GetDirectoryName(top)!;
-        return top;
-    }
-
     /// <summary>Absolute path of the shared .git directory; identical for a repository and all its worktrees.</summary>
     public async Task<string?> GetCommonDirAsync(CancellationToken ct = default)
     {
@@ -781,13 +766,6 @@ public sealed class GitRepository(string path)
         // Someone pushed comments in between: merge theirs and try once more.
         await FetchCommentsFromAsync(remote, ct);
         await Git(ct, "push", "-q", remote, CommentsRef);
-    }
-
-    /// <summary>Changed, untracked and ignored paths, relative to the top level. Untracked and ignored folders come as "dir/".</summary>
-    public async Task<List<FileStatusEntry>> GetStatusEntriesAsync(CancellationToken ct = default)
-    {
-        var r = await GitRunner.RunRawAsync(Path, ["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignored=matching"], ct);
-        return r.ExitCode == 0 ? GitParsers.ParseStatus(r.StdOut) : [];
     }
 
     /// <summary>

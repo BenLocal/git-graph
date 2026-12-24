@@ -23,11 +23,14 @@ public partial class DetailsViewModel
     public string OldImageText => ImageText(OldImage, "Added in this change");
     public string NewImageText => ImageText(NewImage, "Deleted in this change");
 
+    private static readonly HashSet<string> ImageExtensions =
+        [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico"];
+
     private static string ImageText(Avalonia.Media.Imaging.Bitmap? image, string missing) =>
         image is null ? missing : $"{image.PixelSize.Width} × {image.PixelSize.Height}";
 
     private static bool IsImage(string path) =>
-        FolderTabViewModel.ImageExtensions.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant());
+        ImageExtensions.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant());
 
     private void SetImages(Avalonia.Media.Imaging.Bitmap? oldImage, Avalonia.Media.Imaging.Bitmap? newImage)
     {

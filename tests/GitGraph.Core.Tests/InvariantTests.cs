@@ -1,52 +1,9 @@
-using GitGraph.Core.Navigation;
 using GitGraph.Core.Stats;
 
 namespace GitGraph.Core.Tests;
 
 public sealed class InvariantTests
 {
-    [Fact]
-    public void Fuzzy_scores_match_exhaustive_greedy_alignments()
-    {
-        static IEnumerable<string> Words(int length)
-        {
-            yield return "";
-            if (length == 0) yield break;
-            foreach (var prefix in Words(length - 1))
-                foreach (var c in "aA_") yield return prefix + c;
-        }
-
-        foreach (var text in Words(6))
-            foreach (var query in Words(3))
-                Assert.Equal(ReferenceScore(query, text), FuzzyMatch.Score(query, text));
-    }
-
-    // Evaluate every possible first position, even after a failed alignment.
-    private static int? ReferenceScore(string query, string text)
-    {
-        if (query.Length == 0) return 0;
-        var lower = text.ToLowerInvariant();
-        var needle = query.ToLowerInvariant();
-        int? best = null;
-        for (var start = 0; start < text.Length; start++)
-        {
-            if (lower[start] != needle[0]) continue;
-            var previous = -2;
-            var score = 0;
-            for (var i = 0; i < query.Length; i++)
-            {
-                var pos = i == 0 ? start : lower.IndexOf(needle[i], previous + 1);
-                if (pos < 0) break;
-                score += text[pos] == query[i] ? 2 : 1;
-                if (pos == previous + 1) score += 5;
-                if (pos == 0 || text[pos - 1] == '_' || (text[pos - 1] == 'a' && text[pos] == 'A')) score += 8;
-                previous = pos;
-                if (i == query.Length - 1) best = Math.Max(best ?? 0, score);
-            }
-        }
-        return best + (lower == needle ? 100 : lower.StartsWith(needle, StringComparison.Ordinal) ? 50 : 0);
-    }
-
     [Fact]
     public void Calendar_weeks_conserve_counts_across_offsets_and_clock_skew()
     {

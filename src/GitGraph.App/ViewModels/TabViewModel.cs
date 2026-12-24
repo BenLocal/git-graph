@@ -3,7 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace GitGraph.App.ViewModels;
 
-/// <summary>An open tab: a repository's history (<see cref="RepoTabViewModel"/>) or a folder's files (<see cref="FolderTabViewModel"/>).</summary>
+/// <summary>An open repository tab (<see cref="RepoTabViewModel"/>).</summary>
 public abstract partial class TabViewModel : ObservableObject, IDisposable
 {
     protected TabViewModel(string path, WorkspaceViewModel workspace)
@@ -45,11 +45,9 @@ public abstract partial class TabViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsMainRepo))]
     private bool _isWorktree;
 
-    public virtual bool IsFolder => false;
+    public bool IsMainRepo => !IsWorktree;
 
-    public bool IsMainRepo => !IsWorktree && !IsFolder;
-
-    /// <summary>How the tab is saved in the workspace; a folder and a repository at the same path are different tabs.</summary>
+    /// <summary>How the tab is saved in the workspace.</summary>
     public virtual string StateKey => Path;
 
     public virtual void EnsureLoaded() { }

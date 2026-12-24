@@ -18,10 +18,6 @@ namespace GitGraph.App.Views;
 /// first, to exercise infinite scrolling; the row count is printed. GITGRAPH_SNAPSHOT_SHORTCUTS=1 renders the
 /// Keyboard Shortcuts window instead (any other value searches it). GITGRAPH_SNAPSHOT_STATS=1 shows Contributors. GITGRAPH_SNAPSHOT_ABOUT=1 renders the About window.
 /// GITGRAPH_SNAPSHOT_TERMINAL=1 opens the embedded shell and waits for a command to complete before rendering.
-/// GITGRAPH_SNAPSHOT_FOLDERWINDOW=path renders that folder's files in a window of their own.
-/// In a folder tab, GITGRAPH_SNAPSHOT_NAV=definition|references|implementations:word puts the caret on the first
-/// occurrence of the word in the open file and runs that lookup; GITGRAPH_SNAPSHOT_SEARCH=files|symbols|text:query
-/// opens that search and types the query.
 /// Each step waits for the loads it started (<see cref="PendingLoads"/>) and a layout pass, not for a fixed time.
 /// </summary>
 public partial class MainWindow
@@ -81,27 +77,6 @@ public partial class MainWindow
                 Console.WriteLine($"snapshot: {t.Rows.Count} rows, offset {list.Offset.Y:0}, extent {list.Extent.Height:0}");
         }
 
-        if (Env("NAV")?.Split(':', 2) is [var kind, var word] && Enum.TryParse<NavKind>(kind, true, out var navKind)
-            && vm.SelectedWorkspace.SelectedFolderTab is { FileText: { } text } folderTab
-            && this.GetVisualDescendants().OfType<FolderTabView>().FirstOrDefault(v => v.IsEffectivelyVisible) is { } folderView
-            && System.Text.RegularExpressions.Regex.Match(text, $@"\b{System.Text.RegularExpressions.Regex.Escape(word)}\b") is { Success: true } at)
-        {
-            folderView.MoveCaret(at.Index);
-            await SettledAsync();
-            folderView.Navigate(navKind);
-            await SettledAsync();
-        }
-
-        if (Env("SEARCH")?.Split(':', 2) is [var searchKind, var query] && Enum.TryParse<SearchKind>(searchKind, true, out var search)
-            && vm.SelectedWorkspace.SelectedFolderTab is { } searchTab
-            && this.GetVisualDescendants().OfType<FolderTabView>().FirstOrDefault(v => v.IsEffectivelyVisible) is { } searchView)
-        {
-            searchView.StartSearch(search);
-            searchTab.SearchQuery = query;
-            await SettledAsync();
-            Console.WriteLine($"snapshot: {searchTab.NavResults.Count} search results");
-        }
-
         Window target = this;
         var current = vm.SelectedWorkspace.SelectedRepoTab;
         if (Env("TERMINAL") == "1")
@@ -142,13 +117,6 @@ public partial class MainWindow
             target = OwnedWindows.LastOrDefault() ?? this;
             if (target.DataContext is FileHistoryViewModel history) await history.Loads.WhenIdleAsync();
         }
-        if (Env("FOLDERWINDOW") is { Length: > 0 } folderPath)
-        {
-            vm.SelectedWorkspace.OpenFolderWindow(folderPath);
-            await LaidOutAsync();
-            target = OwnedWindows.LastOrDefault() ?? this;
-            if (target.DataContext is FolderTabViewModel folder) await folder.Loads.WhenIdleAsync();
-        }
         if (Env("ABOUT") == "1")
         {
             _ = new AboutWindow().ShowDialog(this);
@@ -174,22 +142,17 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Waits until the tab on screen has nothing loading: its graph, details pane and contributors, or a folder's
-    /// status and file. Laying out can start more (a tab loads when first shown), so it checks again after each pass.
+    /// Waits until the tab on screen has nothing loading: its graph, details pane and contributors. Laying out can
+    /// start more (a tab loads when first shown), so it checks again after each pass.
     /// </summary>
     private async Task SettledAsync()
     {
         for (var pass = 0; pass < 2; pass++)
         {
-            switch ((DataContext as MainWindowViewModel)?.SelectedWorkspace.SelectedTab)
+            if ((DataContext as MainWindowViewModel)?.SelectedWorkspace.SelectedTab is RepoTabViewModel repo)
             {
-                case RepoTabViewModel repo:
-                    await repo.Loads.WhenIdleAsync();
-                    await repo.Details.Loads.WhenIdleAsync();
-                    break;
-                case FolderTabViewModel folder:
-                    await folder.Loads.WhenIdleAsync();
-                    break;
+                await repo.Loads.WhenIdleAsync();
+                await repo.Details.Loads.WhenIdleAsync();
             }
             await LaidOutAsync();
         }

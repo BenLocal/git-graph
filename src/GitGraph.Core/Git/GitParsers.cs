@@ -3,36 +3,6 @@ namespace GitGraph.Core.Git;
 /// <summary>Pure parsers for git's machine-readable output. Kept separate from process code so they can be unit tested.</summary>
 public static partial class GitParsers
 {
-    /// <summary>
-    /// Parses <c>git status --porcelain=v1 -z</c>: "XY path", with renames followed by their old path.
-    /// The index side (X) and the work tree side (Y) together give one state per file.
-    /// </summary>
-    public static List<FileStatusEntry> ParseStatus(string output)
-    {
-        var result = new List<FileStatusEntry>();
-        var parts = output.Split('\0');
-        for (var i = 0; i < parts.Length; i++)
-        {
-            var e = parts[i];
-            if (e.Length < 4) continue;
-            char x = e[0], y = e[1];
-            var path = e[3..];
-            var kind = (x, y) switch
-            {
-                ('?', '?') => FileStatusKind.Untracked,
-                ('!', '!') => FileStatusKind.Ignored,
-                ('U', _) or (_, 'U') or ('A', 'A') or ('D', 'D') => FileStatusKind.Conflict,
-                ('R', _) or ('C', _) => FileStatusKind.Renamed,
-                (_, 'D') or ('D', _) => FileStatusKind.Deleted,
-                ('A', _) => FileStatusKind.Added,
-                _ => FileStatusKind.Modified,
-            };
-            if (x is 'R' or 'C') i++; // skip the old path of a rename or copy
-            result.Add(new FileStatusEntry(path, kind));
-        }
-        return result;
-    }
-
     /// <summary>Per-commit header for contributor stats; with --shortstat, a summary line follows each header.</summary>
     public const string StatFormat = "%x1e%H%x00%aN%x00%aE%x00%at";
 

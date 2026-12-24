@@ -55,14 +55,6 @@ public partial class MainWindow
             ["NextTab"] = () => MoveTab(+1),
             ["PreviousTab"] = () => MoveTab(-1),
             ["AddFolder"] = () => Workspace?.AddFolderCommand.Execute(null),
-            ["GoToDefinition"] = () => VisibleFolder()?.Navigate(NavKind.Definition),
-            ["FindReferences"] = () => VisibleFolder()?.Navigate(NavKind.References),
-            ["GoToImplementation"] = () => VisibleFolder()?.Navigate(NavKind.Implementations),
-            ["NavigateBack"] = () => Workspace?.SelectedFolderTab?.GoBackCommand.Execute(null),
-            ["NavigateForward"] = () => Workspace?.SelectedFolderTab?.GoForwardCommand.Execute(null),
-            ["QuickOpen"] = () => VisibleFolder()?.StartSearch(SearchKind.Files),
-            ["GoToSymbol"] = () => VisibleFolder()?.StartSearch(SearchKind.Symbols),
-            ["FindInFiles"] = () => VisibleFolder()?.StartSearch(SearchKind.Text),
             ["KeyboardShortcuts"] = OpenKeyboardShortcuts,
             ["Quit"] = Close,
         };
@@ -81,17 +73,9 @@ public partial class MainWindow
         if (_actions?.TryGetValue(id, out var action) == true) action();
     }
 
-    private FolderTabView? VisibleFolder() =>
-        this.GetVisualDescendants().OfType<FolderTabView>().FirstOrDefault(v => v.IsEffectivelyVisible);
-
-    /// <summary>Find commits in a repository tab, or search the open file in a folder tab.</summary>
-    private void FocusFind()
-    {
-        if (VisibleFolder() is { } folder)
-            folder.OpenSearch();
-        else
-            this.GetVisualDescendants().OfType<RepoTabView>().FirstOrDefault(v => v.IsEffectivelyVisible)?.FocusFind();
-    }
+    /// <summary>Find commits in a repository tab.</summary>
+    private void FocusFind() =>
+        this.GetVisualDescendants().OfType<RepoTabView>().FirstOrDefault(v => v.IsEffectivelyVisible)?.FocusFind();
 
     private void MoveTab(int step)
     {

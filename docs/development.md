@@ -19,7 +19,7 @@ Requires the **.NET 11 SDK** and `git` on `PATH`. The repository's `global.json`
 
 | Project | What it holds |
 | --- | --- |
-| `src/GitGraph.Core` | Git CLI wrapper and output parsers, graph lane layout, unified diff parsing, symbol indexing, and workspace persistence |
+| `src/GitGraph.Core` | Git CLI wrapper and output parsers, graph lane layout, unified diff parsing, and workspace persistence |
 | `src/GitGraph.App` | Avalonia desktop UI (MVVM with CommunityToolkit.Mvvm) |
 | `tests/GitGraph.Core.Tests` | Unit tests and integration tests against temporary git repositories |
 | `tests/GitGraph.App.Tests` | View model and headless UI/terminal integration tests |
@@ -60,9 +60,7 @@ dotnet publish src/GitGraph.App -c Release -r osx-arm64 --self-contained -p:Publ
 
 Keep the native libraries beside the executable. The publish step leaves debug symbols in the build tree. Use separate output directories for ReadyToRun and Native AOT to avoid mixing files.
 
-Run the **CI** workflow manually to check Native AOT publishing on all three release platforms. On Linux, CI opens the demo and runs a command in the embedded terminal. It also runs `xvfb-run -a python3 scripts/check_aot.py dist/aot/GitGraph` to index and find one symbol per grammar in the published app.
-
-TreeSitter.DotNet 1.3.0 uses generic marshalling for query captures and predicates. The parser keeps these types available for trimming. The upstream helper still triggers IL3050 and IL2091. When updating the bindings, check the type names and run the symbol test.
+Run the **CI** workflow manually to check Native AOT publishing on all three release platforms. On Linux, CI opens the demo and runs a command in the embedded terminal.
 
 ShadUI 0.2.4 uses a COM constructor that Native AOT cannot compile. Native builds skip its manual touch keyboard toggle and leave keyboard visibility to Windows. Verify touch input on Windows before changing the release default.
 
@@ -91,4 +89,4 @@ The macOS app is ad-hoc signed rather than notarized, so the first launch requir
 
 - **Fonts**: The UI uses the system sans stack (Segoe UI on Windows, Noto Sans on Linux), falling back to IBM Plex Sans. Code uses Ubuntu Sans Mono, Noto Sans CJK SC, and DejaVu Sans Mono when installed, falling back to IBM Plex Mono. Both IBM Plex fonts are bundled under the SIL Open Font License (`src/GitGraph.App/Assets/Fonts/OFL.txt`).
 - **Icons**: [Lucide](https://lucide.dev) (ISC license) via `Lucide.Avalonia`.
-- **Code navigation & syntax**: [tree-sitter](https://tree-sitter.github.io) and its C#, Go, Rust, Java, C, C++, Python, JavaScript, and TypeScript grammars (MIT) via `TreeSitter.DotNet` (MIT); [tree-sitter-zig](https://github.com/tree-sitter-grammars/tree-sitter-zig) (MIT, `native/tree-sitter-zig/LICENSE`); SQLite (public domain) via `Microsoft.Data.Sqlite` (MIT); the Vue TextMate grammar with inline directive and interpolation injections from [Vue Language Tools](https://github.com/vuejs/language-tools) (Volar 3.3.14, MIT, `src/GitGraph.App/Syntaxes/vue.LICENSE.txt`); and the Zig TextMate grammar from [vscode-zig](https://github.com/ziglang/vscode-zig) (MIT, `src/GitGraph.App/Syntaxes/zig.LICENSE.txt`).
+- **Syntax highlighting**: the Vue TextMate grammar with inline directive and interpolation injections from [Vue Language Tools](https://github.com/vuejs/language-tools) (Volar 3.3.14, MIT, `src/GitGraph.App/Syntaxes/vue.LICENSE.txt`); and the Zig TextMate grammar from [vscode-zig](https://github.com/ziglang/vscode-zig) (MIT, `src/GitGraph.App/Syntaxes/zig.LICENSE.txt`).

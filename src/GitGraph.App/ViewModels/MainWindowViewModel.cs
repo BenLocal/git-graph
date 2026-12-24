@@ -17,9 +17,6 @@ public interface IAppHost
     bool ShowRemoteBranches { get; }
     bool SplitDiff { get; set; }
     bool ShowDetailsPanel { get; set; }
-    /// <summary>The remembered state of a folder tab; changes are kept by <see cref="SaveState"/>.</summary>
-    FolderViewState FolderView(string folder);
-    bool CompactFolders { get; }
     PullMode PullMode { get; }
     bool IgnoreWhitespace { get; }
     bool WrapDiffLines { get; }
@@ -88,29 +85,6 @@ public partial class MainWindowViewModel : ObservableObject, IAppHost
             _state.SplitDiff = value;
             SaveState();
         }
-    }
-
-    public bool CompactFolders
-    {
-        get => _state.CompactFolders;
-        set
-        {
-            if (_state.CompactFolders == value) return;
-            _state.CompactFolders = value;
-            OnPropertyChanged();
-            SaveState();
-            foreach (var tab in Workspaces.SelectMany(w => w.Tabs).OfType<FolderTabViewModel>()) tab.Rebuild();
-        }
-    }
-
-    [RelayCommand]
-    private void ToggleCompactFolders() => CompactFolders = !CompactFolders;
-
-    public FolderViewState FolderView(string folder)
-    {
-        var key = System.IO.Path.TrimEndingDirectorySeparator(folder);
-        if (!_state.FolderViews.TryGetValue(key, out var view)) _state.FolderViews[key] = view = new FolderViewState();
-        return view;
     }
 
     public bool ShowDetailsPanel

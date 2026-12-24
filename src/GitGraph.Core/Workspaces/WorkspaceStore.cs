@@ -16,10 +16,7 @@ public sealed class WorkspaceConfig
     public string? ActiveTab { get; set; }
     /// <summary>The tab opened by a single click, replaced by the next one until it is kept open.</summary>
     public string? PreviewTab { get; set; }
-    /// <summary>Sidebar folders whose worktree list is folded away.</summary>
-    public List<string> CollapsedFolders { get; set; } = [];
-    /// <summary>The sidebar's Folders and Repositories sections folded away.</summary>
-    public bool FoldersSectionCollapsed { get; set; }
+    /// <summary>The sidebar's Repositories section folded away.</summary>
     public bool ReposSectionCollapsed { get; set; }
 }
 
@@ -50,10 +47,6 @@ public sealed class AppState
     public string PullMode { get; set; } = "GitConfig";
     /// <summary>Keyboard shortcuts the user changed, by command id; an empty value removes a shortcut.</summary>
     public Dictionary<string, string> Keybindings { get; set; } = [];
-    /// <summary>Each folder tab's open subfolders and selected file, by folder path, so it reopens as it was left.</summary>
-    public Dictionary<string, FolderViewState> FolderViews { get; set; } = [];
-    /// <summary>Show a chain of single-subfolder folders (src/main/java/com/example) as one row, like VS Code's explorer.compactFolders.</summary>
-    public bool CompactFolders { get; set; } = true;
     /// <summary>The user's own commands in the context menus, in the order they appear.</summary>
     public List<CustomCommand> CustomCommands { get; set; } = [];
 }
@@ -70,15 +63,6 @@ public sealed class CustomCommand
     public string Command { get; set; } = "";
     /// <summary>Show the command and ask before running it.</summary>
     public bool Confirm { get; set; }
-}
-
-public sealed class FolderViewState
-{
-    /// <summary>Open subfolders, relative to the folder, with "/" separators.</summary>
-    public List<string> Expanded { get; set; } = [];
-    public string? Selected { get; set; }
-    /// <summary>The tree's width after the user dragged the divider; null for the default.</summary>
-    public double? TreeWidth { get; set; }
 }
 
 [JsonSerializable(typeof(AppState))]

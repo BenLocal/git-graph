@@ -219,18 +219,6 @@ public class ParserTests
     }
 
     [Fact]
-    public void Status_entries_map_to_states()
-    {
-        var output = " M src/a.cs\0A  b.cs\0R  new.cs\0old.cs\0?? tmp/\0!! bin/\0UU c.cs\0 D gone.cs\0";
-        var entries = GitParsers.ParseStatus(output);
-        Assert.Equal(
-            [("src/a.cs", FileStatusKind.Modified), ("b.cs", FileStatusKind.Added), ("new.cs", FileStatusKind.Renamed),
-             ("tmp/", FileStatusKind.Untracked), ("bin/", FileStatusKind.Ignored), ("c.cs", FileStatusKind.Conflict),
-             ("gone.cs", FileStatusKind.Deleted)],
-            entries.Select(e => (e.Path, e.Kind)));
-    }
-
-    [Fact]
     public void Blocks_give_each_change_its_lines_on_both_sides()
     {
         // keep | old value → new value + extra | tail | gone (deleted) | end | last (added at the end)

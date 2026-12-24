@@ -76,8 +76,6 @@
       <Color x:Key="OnTooltipColor">#ECEAE4</Color>
       <!-- The edge of a small control such as an unchecked checkbox, stronger than a rule so it stays visible -->
       <Color x:Key="ControlEdgeColor">#45423C</Color>
-      <!-- Folder icons in a folder tab's tree -->
-      <Color x:Key="FolderIconColor">#D99B56</Color>
 
       <Color x:Key="SystemAccentColor">#D97757</Color>
       <Color x:Key="SystemAccentColorDark1">#C06243</Color>
@@ -130,7 +128,6 @@
       <Color x:Key="TooltipColor">#1A1917</Color>
       <Color x:Key="OnTooltipColor">#FAF9F5</Color>
       <Color x:Key="ControlEdgeColor">#CFC9BC</Color>
-      <Color x:Key="FolderIconColor">#C96442</Color>
 
       <Color x:Key="SystemAccentColor">#C96442</Color>
       <Color x:Key="SystemAccentColorDark1">#AD5031</Color>
@@ -178,7 +175,6 @@
   <SolidColorBrush x:Key="ButtonHoverBrush" Color="{DynamicResource ButtonHoverColor}" />
   <SolidColorBrush x:Key="OverlayBrush" Color="{DynamicResource OverlayColor}" />
   <SolidColorBrush x:Key="ControlEdgeBrush" Color="{DynamicResource ControlEdgeColor}" />
-  <SolidColorBrush x:Key="FolderIconBrush" Color="{DynamicResource FolderIconColor}" />
 
   <!--
     Menus (context menus, flyouts, the menu bar's drop-downs and their submenus) after Primer's ActionMenu: the

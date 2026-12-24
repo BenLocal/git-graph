@@ -125,57 +125,59 @@ public sealed class TerminalTests
     }, CancellationToken.None);
 
     [Fact]
-    public Task Switching_and_hiding_keep_sessions_but_closing_a_tab_ends_its_shell() => Ui.Dispatch<bool>(async () =>
+    public async Task Switching_and_hiding_keep_sessions_but_closing_a_tab_ends_its_shell()
     {
-        using var workspace = new WorkspaceViewModel(new WorkspaceConfig { Name = "Terminal test" }, new FakeHost());
-        var directory = Directory.CreateTempSubdirectory("gitgraph-terminal-");
-        var other = Directory.CreateDirectory(Path.Combine(directory.FullName, "other"));
-        var panel = new TerminalPanelView();
-        var window = new Window { Width = 900, Height = 600, Content = panel };
-        try
+        using var firstRepo = new TempRepo();
+        using var secondRepo = new TempRepo();
+        await Ui.Dispatch<bool>(async () =>
         {
-            window.Show();
-            workspace.OpenTerminal(directory.FullName, folder: true);
-            var first = workspace.SelectedTab!;
-            Assert.False(first.IsPreview);
-            panel.DataContext = first.Terminal;
-            window.UpdateLayout();
-            await panel.WhenStartedAsync().WaitAsync(TimeSpan.FromSeconds(15));
-            var control = Assert.Single(panel.GetVisualDescendants().OfType<TerminalControl>());
-            Assert.True(control.IsLive, first.Terminal.Status);
-            var pid = control.Pid;
+            using var workspace = new WorkspaceViewModel(new WorkspaceConfig { Name = "Terminal test" }, new FakeHost());
+            var panel = new TerminalPanelView();
+            var window = new Window { Width = 900, Height = 600, Content = panel };
+            try
+            {
+                window.Show();
+                workspace.OpenTerminal(firstRepo.Path);
+                var first = workspace.SelectedTab!;
+                Assert.False(first.IsPreview);
+                panel.DataContext = first.Terminal;
+                window.UpdateLayout();
+                await panel.WhenStartedAsync().WaitAsync(TimeSpan.FromSeconds(15));
+                var control = Assert.Single(panel.GetVisualDescendants().OfType<TerminalControl>());
+                Assert.True(control.IsLive, first.Terminal.Status);
+                var pid = control.Pid;
 
-            first.Terminal.HideCommand.Execute(null);
-            Assert.False(panel.IsVisible);
-            Assert.True(control.IsLive);
-            first.Terminal.ShowCommand.Execute(null);
-            Assert.Equal(pid, control.Pid);
+                first.Terminal.HideCommand.Execute(null);
+                Assert.False(panel.IsVisible);
+                Assert.True(control.IsLive);
+                first.Terminal.ShowCommand.Execute(null);
+                Assert.Equal(pid, control.Pid);
 
-            workspace.OpenTerminal(other.FullName, folder: true);
-            panel.DataContext = workspace.SelectedTab!.Terminal;
-            window.UpdateLayout();
-            await panel.WhenStartedAsync().WaitAsync(TimeSpan.FromSeconds(15));
-            Assert.Equal(2, panel.GetVisualDescendants().OfType<TerminalControl>().Count());
-            Assert.False(control.IsVisible);
-            Assert.True(control.IsLive);
+                workspace.OpenTerminal(secondRepo.Path);
+                panel.DataContext = workspace.SelectedTab!.Terminal;
+                window.UpdateLayout();
+                await panel.WhenStartedAsync().WaitAsync(TimeSpan.FromSeconds(15));
+                Assert.Equal(2, panel.GetVisualDescendants().OfType<TerminalControl>().Count());
+                Assert.False(control.IsVisible);
+                Assert.True(control.IsLive);
 
-            workspace.SelectedTab = first;
-            panel.DataContext = first.Terminal;
-            Assert.True(control.IsVisible);
-            Assert.Equal(pid, control.Pid);
-            using var process = System.Diagnostics.Process.GetProcessById(pid);
-            workspace.CloseTabCommand.Execute(first);
-            Assert.DoesNotContain(control, panel.GetVisualDescendants().OfType<TerminalControl>());
-            Assert.False(control.IsLive);
-            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
-        }
-        finally
-        {
-            window.Close();
-            directory.Delete(true);
-        }
-        return true;
-    }, CancellationToken.None);
+                workspace.SelectedTab = first;
+                panel.DataContext = first.Terminal;
+                Assert.True(control.IsVisible);
+                Assert.Equal(pid, control.Pid);
+                using var process = System.Diagnostics.Process.GetProcessById(pid);
+                workspace.CloseTabCommand.Execute(first);
+                Assert.DoesNotContain(control, panel.GetVisualDescendants().OfType<TerminalControl>());
+                Assert.False(control.IsLive);
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            finally
+            {
+                window.Close();
+            }
+            return true;
+        }, CancellationToken.None);
+    }
 
     private static async Task WaitForAlternateBuffer(TerminalControl control, bool expected)
     {

@@ -20,10 +20,7 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
         _host = host;
         _name = config.Name;
         foreach (var f in config.Folders)
-        {
             Folders.Add(f);
-            FolderNodes.Add(new FolderNodeViewModel(f, this));
-        }
         Tabs.CollectionChanged += (_, _) => CloseTabsToRightCommand.NotifyCanExecuteChanged();
     }
 
@@ -37,43 +34,8 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<string> Folders { get; } = [];
     public ObservableCollection<RepoNodeViewModel> Repos { get; } = [];
-    /// <summary>The sidebar's folder rows; selecting one opens a folder tab.</summary>
-    public ObservableCollection<FolderNodeViewModel> FolderNodes { get; } = [];
-
-    /// <summary>
-    /// Puts each linked worktree under the workspace folder that contains it (the innermost one), so the
-    /// Folders list reads as a tree. Worktrees outside every folder aren't listed there; their rows under
-    /// Repositories can browse their files or open them in VS Code.
-    /// </summary>
-    internal void RebuildWorktreeFolders()
-    {
-        var active = SelectedTab is FolderTabViewModel f ? f.Path : null;
-        foreach (var folder in FolderNodes) folder.Worktrees.Clear();
-        var sep = System.IO.Path.DirectorySeparatorChar;
-        foreach (var r in Repos)
-            foreach (var w in r.Worktrees.Where(w => !w.IsPrunable))
-            {
-                var node = new FolderNodeViewModel(w.Path, this, w.Branch) { IsActive = active != null && PathEquals(active, w.Path) };
-                var owner = FolderNodes
-                    .Where(fn => w.Path.StartsWith(System.IO.Path.TrimEndingDirectorySeparator(fn.Path) + sep, StringComparison.Ordinal))
-                    .MaxBy(fn => fn.Path.Length);
-                owner?.Worktrees.Add(node);
-            }
-        foreach (var folder in FolderNodes) folder.NotifyWorktreesChanged();
-    }
-
-    /// <summary>The sidebar's Folders section is open; clicking its heading folds it away, remembered per workspace.</summary>
-    public bool ShowFolders => !Config.FoldersSectionCollapsed;
 
     public bool ShowRepos => !Config.ReposSectionCollapsed;
-
-    [RelayCommand]
-    private void ToggleFoldersSection()
-    {
-        Config.FoldersSectionCollapsed = !Config.FoldersSectionCollapsed;
-        OnPropertyChanged(nameof(ShowFolders));
-        _host.SaveState();
-    }
 
     [RelayCommand]
     private void ToggleReposSection()
@@ -82,24 +44,14 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowRepos));
         _host.SaveState();
     }
-
-    internal bool IsFolderCollapsed(string path) => Config.CollapsedFolders.Any(p => PathEquals(p, path));
-
-    internal void SetFolderCollapsed(string path, bool collapsed)
-    {
-        Config.CollapsedFolders.RemoveAll(p => PathEquals(p, path));
-        if (collapsed) Config.CollapsedFolders.Add(path);
-        _host.SaveState();
-    }
     public ObservableCollection<TabViewModel> Tabs { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasTabs), nameof(SelectedRepoTab), nameof(SelectedFolderTab))]
+    [NotifyPropertyChangedFor(nameof(HasTabs), nameof(SelectedRepoTab))]
     private TabViewModel? _selectedTab;
 
     /// <summary>The selected tab when it shows a repository; menus and shortcuts for git act on it.</summary>
     public RepoTabViewModel? SelectedRepoTab => SelectedTab as RepoTabViewModel;
-    public FolderTabViewModel? SelectedFolderTab => SelectedTab as FolderTabViewModel;
 
     [ObservableProperty]
     private bool _isScanning;
@@ -118,8 +70,6 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
         Config.ActiveTab = value?.StateKey;
         var repoPath = value is RepoTabViewModel ? value.Path : null;
         foreach (var r in Repos) r.MarkActive(repoPath);
-        foreach (var f in FolderNodes.Concat(FolderNodes.SelectMany(n => n.Worktrees)))
-            f.IsActive = value is FolderTabViewModel && PathEquals(f.Path, value.Path);
         value?.EnsureLoaded();
         if (_tabsRestored) _host.SaveState();
     }
@@ -143,7 +93,6 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
                 if (Config.HiddenRepos.Any(h => PathEquals(h, r.MainPath))) continue;
                 Repos.Add(new RepoNodeViewModel(r, this) { IsExpanded = expanded.Count == 0 || expanded.Contains(r.MainPath) });
             }
-            RebuildWorktreeFolders();
             RestoreTabs();
             _ = LoadSyncAsync();
             foreach (var r in Repos) r.MarkActive(SelectedTab?.Path);
@@ -166,9 +115,8 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
         _tabsRestored = true;
         foreach (var key in Config.OpenTabs)
         {
-            TabViewModel tab = key.StartsWith(FolderPrefix, StringComparison.Ordinal)
-                ? new FolderTabViewModel(key[FolderPrefix.Length..], this, _host)
-                : new RepoTabViewModel(key, this, _host);
+            if (key.StartsWith(FolderPrefix, StringComparison.Ordinal)) continue;
+            var tab = new RepoTabViewModel(key, this, _host);
             if (!Directory.Exists(tab.Path)) continue;
             tab.IsPreview = tab.StateKey == Config.PreviewTab;
             Tabs.Add(tab);
@@ -185,23 +133,10 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
     public void OpenTab(string path, bool pin = false) =>
         Open(new RepoTabViewModel(path, this, _host), pin);
 
-    /// <summary>Shows a folder's files; preview and pinning work as for repositories.</summary>
-    public void OpenFolderTab(string path, bool pin = false) =>
-        Open(new FolderTabViewModel(path, this, _host), pin);
-
-    /// <summary>Opens a folder's files in a window of their own, beside the tabs rather than among them.</summary>
-    public void OpenFolderWindow(string path)
-    {
-        var folder = new FolderTabViewModel(path, this, _host);
-        folder.EnsureLoaded();
-        _host.Dialogs.ShowFolder(folder);
-    }
-
     /// <summary>Opens and pins the target tab before showing its embedded terminal.</summary>
-    public void OpenTerminal(string path, bool folder = false)
+    public void OpenTerminal(string path)
     {
-        if (folder) OpenFolderTab(path, pin: true);
-        else OpenTab(path, pin: true);
+        OpenTab(path, pin: true);
         SelectedTab!.Terminal.ShowCommand.Execute(null);
     }
 
@@ -295,7 +230,6 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
         if (!Folders.Any(f => PathEquals(f, path)))
         {
             Folders.Add(path);
-            FolderNodes.Add(new FolderNodeViewModel(path, this));
             Config.Folders = Folders.ToList();
             OnPropertyChanged(nameof(HasFolders));
             added = true;
@@ -319,8 +253,6 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
         if (folder != null)
         {
             Folders.Remove(folder);
-            if (FolderNodes.FirstOrDefault(f => PathEquals(f.Path, folder)) is { } node)
-                FolderNodes.Remove(node);
             Config.Folders = Folders.ToList();
             OnPropertyChanged(nameof(HasFolders));
         }
@@ -329,21 +261,8 @@ public partial class WorkspaceViewModel : ObservableObject, IDisposable
             Config.HiddenRepos.Add(repo.MainPath);
 
         Repos.Remove(repo);
-        RebuildWorktreeFolders();
         OnPropertyChanged(nameof(HasNoRepos));
         _host.SaveState();
-    }
-
-    [RelayCommand]
-    private async Task RemoveFolder(string path)
-    {
-        Folders.Remove(path);
-        if (FolderNodes.FirstOrDefault(f => f.Path == path) is { } node) FolderNodes.Remove(node);
-        if (Tabs.FirstOrDefault(t => t is FolderTabViewModel && PathEquals(t.Path, path)) is { } open) CloseTab(open);
-        Config.Folders = Folders.ToList();
-        OnPropertyChanged(nameof(HasFolders));
-        _host.SaveState();
-        await ScanAsync();
     }
 
     /// <summary>Called after worktrees change so the sidebar shows the new set.</summary>
@@ -552,7 +471,6 @@ public partial class RepoNodeViewModel : ObservableObject
         try
         {
             SetWorktrees(await new GitRepository(MainPath).GetWorktreesAsync());
-            _workspace.RebuildWorktreeFolders();
         }
         catch (GitException e) { _workspace.Host.ReportError(e.Message); }
         MarkActive(_workspace.SelectedTab?.Path);
@@ -563,13 +481,6 @@ public partial class RepoNodeViewModel : ObservableObject
 
     [RelayCommand]
     private void Pin() => _workspace.OpenTab(MainPath, pin: true);
-
-    /// <summary>The repository's files in a folder tab, wherever it lives.</summary>
-    [RelayCommand]
-    private void BrowseFiles() => _workspace.OpenFolderTab(MainPath, pin: true);
-
-    [RelayCommand]
-    private void BrowseFilesInWindow() => _workspace.OpenFolderWindow(MainPath);
 
     /// <summary>The apps of the "Open in" submenu, read when the menu opens.</summary>
     public IReadOnlyList<CustomCommandItem> OpenWith => OpenWithMenu.For(_workspace.Host, MainPath);
@@ -642,13 +553,6 @@ public partial class WorktreeNodeViewModel(WorktreeInfo info, RepoNodeViewModel 
     [RelayCommand]
     private void Pin() => repo.OpenPath(Path, pin: true);
 
-    /// <summary>The worktree's files in a folder tab, even when it lives outside the workspace folders.</summary>
-    [RelayCommand]
-    private void BrowseFiles() => repo.Workspace.OpenFolderTab(Path, pin: true);
-
-    [RelayCommand]
-    private void BrowseFilesInWindow() => repo.Workspace.OpenFolderWindow(Path);
-
     /// <summary>The apps of the "Open in" submenu, read when the menu opens.</summary>
     public IReadOnlyList<CustomCommandItem> OpenWith => OpenWithMenu.For(repo.Workspace.Host, Path);
 
@@ -718,51 +622,4 @@ internal static class WorktreeActions
         if (tab != null) ws.CloseTabCommand.Execute(tab);
         await ws.RefreshRepoAsync(repoPath);
     }
-}
-
-/// <summary>A folder row in the sidebar: a single click previews its files, a double-click keeps the tab.</summary>
-/// <param name="worktreeBranch">Set for a linked worktree listed among the folders; it can't be removed from there.</param>
-public sealed partial class FolderNodeViewModel(string path, WorkspaceViewModel workspace, string? worktreeBranch = null) : ObservableObject
-{
-    public string Path { get; } = path;
-    public bool IsWorktree { get; } = worktreeBranch != null;
-    public bool IsFolder => !IsWorktree;
-    public string? Branch { get; } = worktreeBranch;
-
-    /// <summary>Linked worktrees inside this folder, shown nested under it.</summary>
-    public ObservableCollection<FolderNodeViewModel> Worktrees { get; } = [];
-    public bool HasWorktrees => Worktrees.Count > 0;
-
-    [ObservableProperty]
-    private bool _isExpanded = !workspace.IsFolderCollapsed(path);
-
-    partial void OnIsExpandedChanged(bool value) => Workspace.SetFolderCollapsed(Path, !value);
-
-    [RelayCommand]
-    private void ToggleExpanded() => IsExpanded = !IsExpanded;
-
-    internal void NotifyWorktreesChanged() => OnPropertyChanged(nameof(HasWorktrees));
-    public string Name { get; } = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(path));
-    public WorkspaceViewModel Workspace { get; } = workspace;
-
-    [ObservableProperty]
-    private bool _isActive;
-
-    [RelayCommand]
-    private void Open() => Workspace.OpenFolderTab(Path);
-
-    [RelayCommand]
-    private void Pin() => Workspace.OpenFolderTab(Path, pin: true);
-
-    [RelayCommand]
-    private void OpenInWindow() => Workspace.OpenFolderWindow(Path);
-
-    [RelayCommand]
-    private void OpenInTerminal() => Workspace.OpenTerminal(Path, folder: true);
-
-    [RelayCommand]
-    private Task CopyPath() => Workspace.Host.Dialogs.CopyTextAsync(Path);
-
-    [RelayCommand]
-    private Task Remove() => Workspace.RemoveFolderCommand.ExecuteAsync(Path);
 }

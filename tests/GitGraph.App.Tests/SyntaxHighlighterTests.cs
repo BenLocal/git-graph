@@ -1,7 +1,5 @@
 using GitGraph.App.Services;
-using GitGraph.App.ViewModels;
 using GitGraph.Core.Diff;
-using GitGraph.Core.Workspaces;
 
 namespace GitGraph.App.Tests;
 
@@ -120,24 +118,14 @@ public sealed class SyntaxHighlighterTests
     }
 
     [Theory]
-    [InlineData("Dockerfile", "FROM alpine:3.20\n# Build image\n")]
-    [InlineData("Makefile", "TARGET := app\n# Build project\n")]
-    [InlineData("main.zig", "pub fn main() void {}\n// Entry point\n")]
-    public async Task Opening_build_files_populates_the_editors_syntax(string name, string text)
+    [InlineData("Dockerfile", "FROM alpine:3.20", "# Build image")]
+    [InlineData("Makefile", "TARGET := app", "# Build project")]
+    [InlineData("main.zig", "pub fn main() void {}", "// Entry point")]
+    public void Build_and_zig_files_are_highlighted(string name, string line1, string line2)
     {
-        using var repo = new TempRepo();
-        repo.Write(name, text);
-        var host = new FakeHost();
-        using var workspace = new WorkspaceViewModel(new WorkspaceConfig { Name = "Syntax test" }, host);
-        using var folder = new FolderTabViewModel(repo.Path, workspace, host);
+        var syntax = SyntaxHighlighter.HighlightLines(name, [(1, line1), (2, line2)]);
 
-        folder.SelectedNode = new FileNodeViewModel(folder, Path.Combine(repo.Path, name), name, isDirectory: false);
-        await folder.Loads.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
-
-        Assert.Equal(text, folder.FileText);
-        Assert.NotNull(folder.FileSyntax);
-        Assert.NotEmpty(folder.FileSyntax[1]);
-        Assert.NotEmpty(folder.FileSyntax[2]);
-        Assert.Empty(host.Errors);
+        Assert.NotEmpty(syntax[1]);
+        Assert.NotEmpty(syntax[2]);
     }
 }
