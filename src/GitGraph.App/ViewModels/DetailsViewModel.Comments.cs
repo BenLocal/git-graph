@@ -39,11 +39,16 @@ public partial class DetailsViewModel
     /// <summary>The comments of the file on screen, under their lines.</summary>
     private void ShowComments()
     {
+        if (_hunkViews is { IsValueCreated: true } views) ShowComments(views.Value);
+    }
+
+    private void ShowComments(HunkViews views)
+    {
         var file = SelectedFile;
         var owner = CommentsFor(file);
         var path = file?.Change.Path ?? "";
         var comments = owner?.For(path).ToList() ?? [];
-        foreach (var line in DiffLines) line.ShowComments(owner, path, comments);
-        foreach (var row in SplitRows) row.ShowComments(owner, path, comments);
+        foreach (var line in views.Lines) line.ShowComments(owner, path, comments);
+        foreach (var row in views.Rows) row.ShowComments(owner, path, comments);
     }
 }

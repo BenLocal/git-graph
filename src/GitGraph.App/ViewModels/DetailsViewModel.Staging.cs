@@ -64,7 +64,11 @@ public partial class DetailsViewModel
     partial void OnSelectedFileChanged(FileChangeViewModel? value)
     {
         OnPropertyChanged(nameof(CanOpenSelected));
-        if (value is null) return;
+        if (value is null)
+        {
+            _diffCts?.Cancel();
+            return;
+        }
         _ = Loads.Track(LoadDiffAsync(value));
     }
 
@@ -75,14 +79,14 @@ public partial class DetailsViewModel
         var (target, file) = (fileVm.Target, fileVm.Change);
         try
         {
+            // Let a burst of selection events settle before starting Git for the last file.
+            await Task.Yield();
+            if (cts.IsCancellationRequested) return;
             if (IsImage(file.Path) && await LoadImagesAsync(fileVm, cts.Token)) return;
             var loaded = await ComputeDiffAsync(target, file, cts.Token);
             if (cts.IsCancellationRequested) return;
+            if (_shown is { } shown && ReferenceEquals(shown.Loaded, loaded)) return;
             var (diff, syntax) = (loaded.Diff, loaded.Syntax);
-            // Reloaded by a refresh with nothing changed: leave the diff (and its scroll position and colours) alone.
-            if (_shown is { } s && s.Target == target && s.File == file && s.Loaded.OldText == loaded.OldText
-                && s.Loaded.NewText == loaded.NewText && HasDiff)
-                return;
             _shown = (target, file, loaded);
             if (EmptyMessage(diff, file) is { } message)
             {
@@ -90,35 +94,48 @@ public partial class DetailsViewModel
                 return;
             }
             SetImages(null, null);
-            // One set of actions per hunk, shared by both layouts, so lines picked in one are moved from the other too.
-            var hunks = new List<HunkActions?>();
-            DiffLines = diff.Lines.Select((l, i) =>
-            {
-                if (l.Kind == DiffLineKind.Hunk)
-                {
-                    hunks.Add(HunkActionsFor(fileVm, hunks.Count));
-                    return new DiffLineViewModel(l, syntax, hunks[^1]);
-                }
-                var pickIn = l.Kind is DiffLineKind.Added or DiffLineKind.Deleted && hunks.Count > 0 ? hunks[^1] : null;
-                return new DiffLineViewModel(l, syntax, pickIn: pickIn, index: i);
-            }).ToList();
-            var hunk = -1;
-            SplitRows = diff.SplitRows.Select(r => new SplitRowViewModel(r, syntax, r.IsHunk ? hunks[++hunk] : null)).ToList();
-            ShowComments();
+            SetHunkViews(new Lazy<HunkViews>(() => BuildHunkViews(fileVm, diff, _shown?.Loaded.Syntax ?? syntax)));
             InlineDiff = diff.AllRows.Count > 0
                 ? new FullDiffViewModel(file, RangeLabel(target), diff, syntax, message: null, _host.Dialogs, FullPath(file.Path),
                     CommentsFor(fileVm), BlameFor(target, file))
                 : null;
             DiffMessage = null;
             HasDiff = true;
-            _ = Loads.Track(ColourAsync(target, fileVm, loaded, cts.Token));
+            // An unchanged refresh may cancel the read, but its pending colours are still needed.
+            _colourCts?.Cancel();
+            _colourCts = new CancellationTokenSource();
+            _ = Loads.Track(ColourAsync(target, fileVm, loaded, _colourCts.Token));
         }
         catch (OperationCanceledException) { }
         catch (Exception e) when (e is GitException or IOException)
         {
+            if (cts.IsCancellationRequested) return;
             ResetDiff($"Could not load this diff: {e.Message}");
         }
     }
+
+    private HunkViews BuildHunkViews(FileChangeViewModel fileVm, FileDiff diff, DiffSyntax syntax)
+    {
+        // One set of actions per hunk, shared by both layouts, so lines picked in one are moved from the other too.
+        var hunks = new List<HunkActions?>();
+        var lines = diff.Lines.Select((l, i) =>
+        {
+            if (l.Kind == DiffLineKind.Hunk)
+            {
+                hunks.Add(HunkActionsFor(fileVm, hunks.Count));
+                return new DiffLineViewModel(l, syntax, hunks[^1]);
+            }
+            var pickIn = l.Kind is DiffLineKind.Added or DiffLineKind.Deleted && hunks.Count > 0 ? hunks[^1] : null;
+            return new DiffLineViewModel(l, syntax, pickIn: pickIn, index: i);
+        }).ToList();
+        var hunk = -1;
+        var rows = diff.SplitRows.Select(r => new SplitRowViewModel(r, syntax, r.IsHunk ? hunks[++hunk] : null)).ToList();
+        var views = new HunkViews(lines, rows);
+        ShowComments(views);
+        return views;
+    }
+
+    private CancellationTokenSource? _colourCts;
 
     /// <summary>Adds syntax colours to the diff on screen once they are worked out; picking another file stops it.</summary>
     private async Task ColourAsync(DiffTarget target, FileChangeViewModel fileVm, LoadedDiff loaded, CancellationToken ct)
@@ -129,13 +146,12 @@ public partial class DetailsViewModel
             var syntax = await Task.Run(() => SyntaxHighlighter.Highlight(file.Path, loaded.Diff, ct), ct);
             if (ct.IsCancellationRequested || _shown is not { } s || !ReferenceEquals(s.Loaded, loaded)) return;
             _shown = (target, file, loaded with { Syntax = syntax });
-            foreach (var line in DiffLines) line.ApplySyntax(syntax);
-            foreach (var row in SplitRows) row.ApplySyntax(syntax);
-            if (loaded.Diff.AllRows.Count > 0)
+            if (_hunkViews is { IsValueCreated: true } views)
             {
-                InlineDiff = new FullDiffViewModel(file, RangeLabel(target), loaded.Diff, syntax, message: null, _host.Dialogs, FullPath(file.Path),
-                    CommentsFor(fileVm), BlameFor(target, file));
+                foreach (var line in views.Value.Lines) line.ApplySyntax(syntax);
+                foreach (var row in views.Value.Rows) row.ApplySyntax(syntax);
             }
+            if (InlineDiff != null) InlineDiff.Syntax = syntax;
         }
         catch (OperationCanceledException) { }
     }
@@ -145,6 +161,11 @@ public partial class DetailsViewModel
         // git's numstat already knows binary files; skip reading them.
         if (file.IsBinary) return new LoadedDiff(new FileDiff { Lines = [], SplitRows = [], IsBinary = true }, DiffSyntax.Empty, "", "");
         var (oldText, newText) = await _repo.GetFileVersionsAsync(target, file, ct);
+        ct.ThrowIfCancellationRequested();
+        // Check both texts before running the diff algorithm. Equal line counts alone do not imply equal content.
+        if (_shown is { } s && s.Target == target && s.File == file && s.Loaded.OldText == oldText
+            && s.Loaded.NewText == newText && HasDiff)
+            return s.Loaded;
         // Without colours: those take longer than everything else, so they follow (see ColourAsync).
         return await Task.Run(() =>
             new LoadedDiff(TextDiff.Build(oldText, newText, ignoreWhitespace: _host.IgnoreWhitespace), DiffSyntax.Empty, oldText, newText), ct);

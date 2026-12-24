@@ -31,6 +31,88 @@ public sealed class DetailsViewModelTests : IDisposable
         vm.Files.Where(f => f.Group == group).Select(f => f.Change.Path).Order().ToArray();
 
     [Fact]
+    public async Task Revisiting_a_commit_reuses_file_metadata_and_rapid_selection_shows_the_last_file()
+    {
+        _repo.Write("a.txt", "first edit\n");
+        _repo.Write("b.txt", "second edit\n");
+        _repo.Git("commit", "-qam", "two edits");
+        var commits = await new GitRepository(_repo.Path).GetCommitsAsync(2, null, false);
+        await TerminalTestApp.Ui.Dispatch<bool>(async () =>
+        {
+            _vm.ShowCommit(commits[0]);
+            await Settled();
+            var first = _vm.Files[0];
+            _vm.ShowCommit(commits[1]);
+            await Settled();
+            Assert.Equal(ChangeKind.Added, _vm.Files[0].Change.Kind);
+            _vm.ShowCommit(commits[0]);
+            await Settled();
+            Assert.NotSame(first, _vm.Files[0]);
+            Assert.Same(first.Change, _vm.Files[0].Change);
+            _vm.SelectedFile = _vm.Files[1];
+            _vm.SelectedFile = _vm.Files[0];
+            _vm.SelectedFile = _vm.Files[1];
+            await Settled();
+            Assert.Equal("b.txt", _vm.InlineDiff?.Path);
+            Assert.Equal("second edit", Assert.Single(_vm.InlineDiff!.NewLines).Text);
+            Assert.Empty(_host.Errors);
+            return true;
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Switching_commits_adds_the_file_list_in_one_batch_and_colours_the_same_preview()
+    {
+        _repo.Write("a.cs", "public class Example { }\n");
+        for (var i = 0; i < 50; i++) _repo.Write($"file{i}.txt", "test\n");
+        _repo.Git("add", ".");
+        _repo.Git("commit", "-qm", "many files");
+        var commits = await new GitRepository(_repo.Path).GetCommitsAsync(2, null, false);
+        _vm.ShowCommit(commits[1]);
+        await Settled();
+
+        var added = new List<int>();
+        _vm.Files.CollectionChanged += (_, e) =>
+        {
+            if (e.NewItems != null) added.Add(e.NewItems.Count);
+        };
+        var previews = new List<FullDiffViewModel>();
+        _vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(_vm.InlineDiff) && _vm.InlineDiff != null) previews.Add(_vm.InlineDiff);
+        };
+        _vm.ShowCommit(commits[0]);
+        await Settled();
+
+        Assert.Equal([51], added);
+        var preview = Assert.Single(previews);
+        Assert.Equal("a.cs", preview.Path);
+        Assert.NotNull(preview.Syntax.Line(false, 1));
+        Assert.Same(preview.Syntax.Line(false, 1), _vm.DiffLines.Single(l => l.IsAdded).Syntax);
+        Assert.Empty(_host.Errors);
+    }
+
+    [Fact]
+    public async Task Refresh_reuses_unchanged_content_but_detects_edits_with_the_same_line_counts()
+    {
+        _repo.Write("a.txt", "one\nTWO\n");
+        _vm.ShowUncommitted("HEAD");
+        await Settled();
+        var preview = Assert.IsType<FullDiffViewModel>(_vm.InlineDiff);
+        var lines = _vm.DiffLines;
+        _vm.ShowUncommitted("HEAD");
+        await Settled();
+        Assert.Same(preview, _vm.InlineDiff);
+        Assert.Same(lines, _vm.DiffLines);
+
+        _repo.Write("a.txt", "one\nNEW\n");
+        _vm.ShowUncommitted("HEAD");
+        await Settled();
+        Assert.NotSame(preview, _vm.InlineDiff);
+        Assert.Equal("NEW", _vm.DiffLines.Single(l => l.IsAdded).Text);
+    }
+
+    [Fact]
     public async Task Uncommitted_changes_are_grouped_and_an_unchanged_refresh_keeps_the_list()
     {
         _repo.Write("a.txt", "one\ntwo\nthree\n");

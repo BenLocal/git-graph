@@ -52,6 +52,14 @@ public sealed class DiffPane
         _editor.Document = new TextDocument(string.Join('\n', lines.Select(l => l.Text)));
     }
 
+    // Colouring finishes after the first layout. Keep the document, caret and folds in place.
+    internal void ApplySyntax(DiffSyntax syntax)
+    {
+        if (_syntax == syntax) return;
+        _syntax = syntax;
+        TextView.Redraw();
+    }
+
     public DiffBlock? Current
     {
         get => _current;

@@ -157,9 +157,10 @@ public sealed class GitRepository(string path)
     public async Task<List<FileChange>> GetChangesAsync(DiffTarget target, CancellationToken ct = default)
     {
         var range = target.To is null ? new[] { target.From } : new[] { target.From, target.To };
-        var nameStatus = await Git(ct, ["diff", "--name-status", "-z", "-M", .. range, "--"]);
-        var numstat = await Git(ct, ["diff", "--numstat", "-z", "-M", .. range, "--"]);
-        var list = GitParsers.ParseChanges(nameStatus, numstat);
+        var nameStatus = Git(ct, ["diff", "--name-status", "-z", "-M", .. range, "--"]);
+        var numstat = Git(ct, ["diff", "--numstat", "-z", "-M", .. range, "--"]);
+        await Task.WhenAll(nameStatus, numstat).ConfigureAwait(false);
+        var list = GitParsers.ParseChanges(nameStatus.Result, numstat.Result);
         if (target.IsWorkingTree)
         {
             var untracked = await Git(ct, "ls-files", "--others", "--exclude-standard", "-z");

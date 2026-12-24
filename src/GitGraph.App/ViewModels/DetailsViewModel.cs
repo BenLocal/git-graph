@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GitGraph.App.Services;
@@ -26,7 +27,8 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
     private (FileGroup Group, string Path)? _workingFile;
     // The uncommitted file list on screen, to leave it alone when a refresh finds the same changes.
     private string? _workingSignature;
-    // The same for a commit's, stash's or comparison's file list.
+    // For a pair of commit hashes, keep a small per-tab history of file lists, never file contents.
+    private readonly List<(DiffTarget Target, List<FileChange> Changes)> _recentChanges = [];
     private string? _listSignature;
     // The image pair on screen, so a refresh that finds the same bytes doesn't decode and swap them again.
     private string? _imageSignature;
@@ -65,13 +67,13 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
     [ObservableProperty]
     private bool _isCompare;
 
-    public ObservableCollection<FileChangeViewModel> Files { get; } = [];
+    public AvaloniaList<FileChangeViewModel> Files { get; } = [];
 
     /// <summary>Uncommitted files grouped as git's staging sees them: conflicts, staged, and not staged.</summary>
     public ObservableCollection<FileGroupViewModel> Groups { get; } = [];
 
     /// <summary>Flattened group headers and uncommitted files for the virtualized working list.</summary>
-    public ObservableCollection<object> WorkingItems { get; } = [];
+    public AvaloniaList<object> WorkingItems { get; } = [];
 
     /// <summary>Showing uncommitted changes, which can be staged and committed (not a commit or a comparison).</summary>
     [ObservableProperty]
@@ -93,11 +95,19 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
     [ObservableProperty]
     private FileChangeViewModel? _selectedFile;
 
-    [ObservableProperty]
-    private IReadOnlyList<DiffLineViewModel> _diffLines = [];
+    // The inline editor uses full documents. Build the two hunk layouts only when a caller asks for them.
+    private sealed record HunkViews(IReadOnlyList<DiffLineViewModel> Lines, IReadOnlyList<SplitRowViewModel> Rows);
+    private Lazy<HunkViews>? _hunkViews;
 
-    [ObservableProperty]
-    private IReadOnlyList<SplitRowViewModel> _splitRows = [];
+    public IReadOnlyList<DiffLineViewModel> DiffLines => _hunkViews?.Value.Lines ?? [];
+    public IReadOnlyList<SplitRowViewModel> SplitRows => _hunkViews?.Value.Rows ?? [];
+
+    private void SetHunkViews(Lazy<HunkViews>? views)
+    {
+        _hunkViews = views;
+        OnPropertyChanged(nameof(DiffLines));
+        OnPropertyChanged(nameof(SplitRows));
+    }
 
     [ObservableProperty]
     private FullDiffViewModel? _inlineDiff;
@@ -107,6 +117,8 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
 
     [ObservableProperty]
     private bool _hasDiff;
+
+    partial void OnInlineDiffChanging(FullDiffViewModel? oldValue, FullDiffViewModel? newValue) => oldValue?.Detach();
 
     public bool IsSplit
     {
@@ -180,6 +192,7 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
         _diffCts?.Dispose();
         _diffCts = null;
         _key = null;
+        _recentChanges.Clear();
         _target = null;
         _shown = null;
         _imageSignature = null;
@@ -190,6 +203,7 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
         IsStaging = false;
         Files.Clear();
         Groups.Clear();
+        WorkingItems.Clear();
         FileCount = 0;
         LoadComments(null);
         ResetDiff(null);
@@ -314,14 +328,25 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
         try
         {
             var headerTask = header?.Invoke(ct) ?? Task.CompletedTask;
-            var changes = await _repo.GetChangesAsync(target, ct);
+            var cacheable = !target.IsWorkingTree && stash is null;
+            var cached = cacheable ? _recentChanges.FindIndex(item => item.Target == target) : -1;
+            var changes = cached >= 0 ? _recentChanges[cached].Changes : await _repo.GetChangesAsync(target, ct);
             var untracked = stash is null ? [] : await _repo.GetStashUntrackedAsync(stash, ct);
             await headerTask;
             if (ct.IsCancellationRequested) return;
 
-            // Reloaded with the same files (a refresh of a comparison with the working tree): keep the list, check the diff.
-            var signature = $"{target}\n{string.Join('\n', changes)}\n{string.Join('\n', untracked)}";
-            if (signature == _listSignature && Files.Count > 0)
+            const int maxFiles = 10_000;
+            if (cacheable && changes.Count <= maxFiles)
+            {
+                if (cached >= 0) _recentChanges.RemoveAt(cached);
+                _recentChanges.Insert(0, (target, changes));
+                while (_recentChanges.Count > 8 || _recentChanges.Sum(item => item.Changes.Count) > maxFiles)
+                    _recentChanges.RemoveAt(_recentChanges.Count - 1);
+            }
+
+            // Only comparisons against the working tree can change while the same item remains selected.
+            var signature = target.IsWorkingTree ? $"{target}\n{string.Join('\n', changes)}" : null;
+            if (signature != null && signature == _listSignature && Files.Count > 0)
             {
                 if (SelectedFile is { } current) _ = Loads.Track(LoadDiffAsync(current));
                 return;
@@ -329,14 +354,16 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
             _listSignature = signature;
             Files.Clear();
             Groups.Clear();
-            foreach (var c in changes) Files.Add(new FileChangeViewModel(c, this, FileGroup.Commit, target));
+            WorkingItems.Clear();
+            var files = changes.Select(c => new FileChangeViewModel(c, this, FileGroup.Commit, target)).ToList();
             // A stash keeps its untracked files in its third parent.
             foreach (var path in untracked)
             {
                 var c = new FileChange(ChangeKind.Untracked, path, null, null, null);
                 changes.Add(c);
-                Files.Add(new FileChangeViewModel(c, this, FileGroup.Commit, new DiffTarget(GitRepository.EmptyTree, stash!.Hash + "^3")));
+                files.Add(new FileChangeViewModel(c, this, FileGroup.Commit, new DiffTarget(GitRepository.EmptyTree, stash!.Hash + "^3")));
             }
+            Files.AddRange(files);
             FileCount = changes.Count;
             var adds = changes.Sum(c => c.Additions ?? 0);
             var dels = changes.Sum(c => c.Deletions ?? 0);
@@ -402,11 +429,11 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
     {
         if (changes.Count == 0) return;
         var files = changes.Select(c => new FileChangeViewModel(c, this, group, target)).ToList();
-        foreach (var f in files) Files.Add(f);
+        Files.AddRange(files);
         var header = new FileGroupViewModel(group, title, files, this);
         Groups.Add(header);
         WorkingItems.Add(header);
-        foreach (var f in files) WorkingItems.Add(f);
+        WorkingItems.AddRange(files);
     }
 
     partial void OnSelectedFileChanged(FileChangeViewModel? oldValue, FileChangeViewModel? newValue)
@@ -414,7 +441,14 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
         // Picked on its own (not added to a selection by SelectWorkingFile): it becomes the only selected file.
         if (newValue is { IsSelected: false })
         {
-            foreach (var f in Files) f.IsSelected = false;
+            if (newValue.Group == FileGroup.Commit)
+            {
+                if (oldValue != null) oldValue.IsSelected = false;
+            }
+            else
+            {
+                foreach (var f in Files) f.IsSelected = false;
+            }
             newValue.IsSelected = true;
             _anchor = newValue;
         }
@@ -487,8 +521,8 @@ public partial class DetailsViewModel(GitRepository repo, IAppHost host) : Obser
     private void ResetDiff(string? message)
     {
         _shown = null;
-        DiffLines = [];
-        SplitRows = [];
+        _colourCts?.Cancel();
+        SetHunkViews(null);
         InlineDiff = null;
         HasDiff = false;
         DiffMessage = message;

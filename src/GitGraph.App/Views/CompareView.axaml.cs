@@ -148,6 +148,11 @@ public partial class CompareView : UserControl
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(FullDiffViewModel.Syntax) && _vm != null)
+        {
+            _old.ApplySyntax(_vm.Syntax);
+            _new.ApplySyntax(_vm.Syntax);
+        }
         if (e.PropertyName == nameof(FullDiffViewModel.FileComments)) ShowCommentLines();
         if (e.PropertyName == nameof(FullDiffViewModel.LineBlame)) ShowLineBlame();
         if (e.PropertyName != nameof(FullDiffViewModel.CurrentChange) || _vm is null) return;

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
@@ -24,6 +25,36 @@ public sealed class CompareViewTests
         var diff = TextDiff.Build(string.Join('\n', old) + "\n", string.Join('\n', @new) + "\n");
         return new FullDiffViewModel(new FileChange(ChangeKind.Modified, "a.txt", null, 1, 1), "a → b", diff, DiffSyntax.Empty, null, new FakeHost(), "/a.txt");
     }
+
+    [Fact]
+    public Task Late_syntax_colours_keep_the_document_selection_scroll_and_expanded_folds() => Ui.Dispatch(() =>
+    {
+        var vm = Build(300, "changed");
+        vm.ExpandAllCommand.Execute(null);
+        var view = new CompareView { DataContext = vm };
+        var window = new Window { Width = 900, Height = 400, Content = view };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var editor = view.FindControl<TextEditor>("NewEditor")!;
+            var document = editor.Document;
+            editor.Select(document.GetLineByNumber(151).Offset, 3);
+            editor.ScrollToLine(151);
+            Dispatcher.UIThread.RunJobs();
+            var offset = editor.TextArea.TextView.VerticalOffset;
+            Assert.True(offset > 0);
+            SyntaxSpan[] spans = [new(0, 3, Colors.Blue, Colors.Blue, FontStyle.Normal, FontWeight.Normal)];
+            vm.Syntax = new DiffSyntax(new Dictionary<int, SyntaxSpan[]>(), new Dictionary<int, SyntaxSpan[]> { [151] = spans });
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(document, editor.Document);
+            Assert.Equal("cha", editor.SelectedText);
+            Assert.Equal(offset, editor.TextArea.TextView.VerticalOffset, 1);
+            Assert.All(vm.Folds, fold => Assert.True(fold.IsExpanded));
+        }
+        finally { window.Close(); }
+        return true;
+    }, CancellationToken.None);
 
     /// <summary>
     /// Swapping an editor's document resets its scroll offset before the editor can measure lines, and the scroll

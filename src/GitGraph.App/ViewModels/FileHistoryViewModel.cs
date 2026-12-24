@@ -138,8 +138,7 @@ public sealed partial class FileHistoryViewModel : ObservableObject
             var syntax = await Task.Run(() => SyntaxHighlighter.Highlight(change.Path, diff, cts.Token), cts.Token);
             if (cts.IsCancellationRequested) return;
             foreach (var line in lines) line.ApplySyntax(syntax);
-            if (!diff.IsBinary && diff.Lines.Count > 0)
-                InlineDiff = new FullDiffViewModel(change, c.ShortHash, diff, syntax, null, _dialogs, Path);
+            if (InlineDiff != null) InlineDiff.Syntax = syntax;
         }
         catch (OperationCanceledException) { }
         catch (Exception e) when (e is GitException or IOException)

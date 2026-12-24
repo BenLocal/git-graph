@@ -32,7 +32,7 @@ public sealed partial class FullDiffViewModel : ObservableObject
         AddText = diff.Additions > 0 ? $"+{diff.Additions}" : null;
         DelText = diff.Deletions > 0 ? $"−{diff.Deletions}" : null;
         Message = message;
-        Syntax = syntax;
+        _syntax = syntax;
 
         _rows = diff.AllRows;
         var oldLines = new List<DiffLine>();
@@ -71,7 +71,10 @@ public sealed partial class FullDiffViewModel : ObservableObject
     public string? Message { get; }
     public bool HasMessage => Message != null;
 
-    public DiffSyntax Syntax { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailOldSyntax), nameof(DetailNewSyntax))]
+    private DiffSyntax _syntax;
+
     /// <summary>Each side's file, line by line (tabs expanded).</summary>
     public IReadOnlyList<DiffLine> OldLines { get; }
     public IReadOnlyList<DiffLine> NewLines { get; }
