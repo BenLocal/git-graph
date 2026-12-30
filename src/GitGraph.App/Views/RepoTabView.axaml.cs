@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using GitGraph.App.Controls;
+using GitGraph.App.Services;
 using GitGraph.App.ViewModels;
 
 namespace GitGraph.App.Views;
@@ -49,14 +50,20 @@ public partial class RepoTabView : UserControl
 
     private bool _restoringScroll;
     private int _scrollVersion;
+    private double _rowHeight;
     private const int LoadAheadRows = 30;
+
+    private double RowHeight() =>
+        _rowHeight > 0 ? _rowHeight : _rowHeight = (double)this.FindResource("RowHeight")!;
+
+    private void OnFontScaleChanged() => _rowHeight = 0;
 
     /// <summary>Infinite scroll: the next page loads before the end of the list comes into view.</summary>
     private void OnCommitsScrolled(object? sender, ScrollChangedEventArgs e)
     {
         if (sender is not ScrollViewer sv || DataContext is not RepoTabViewModel vm) return;
         if (!_restoringScroll) vm.CommitListOffset = sv.Offset.Y;
-        var rowHeight = (double)this.FindResource("RowHeight")!;
+        var rowHeight = RowHeight();
         if (vm.HasMore && !vm.IsLoading && !vm.LoadMoreCommand.IsRunning
             && sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - LoadAheadRows * rowHeight)
             vm.LoadMoreCommand.Execute(null);
@@ -120,6 +127,8 @@ public partial class RepoTabView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        _rowHeight = 0;
+        FontScale.Changed += OnFontScaleChanged;
         _main = TopLevel.GetTopLevel(this)?.DataContext as MainWindowViewModel;
         if (_main != null) _main.PropertyChanged += OnMainChanged;
     }
@@ -127,6 +136,7 @@ public partial class RepoTabView : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        FontScale.Changed -= OnFontScaleChanged;
         if (_main != null) _main.PropertyChanged -= OnMainChanged;
         _main = null;
     }
@@ -147,7 +157,7 @@ public partial class RepoTabView : UserControl
             if (_scrollVersion != version || _tab?.SelectedRow != row || CommitList.Scroll is not ScrollViewer sv) return;
             var index = _tab?.Rows.IndexOf(row) ?? -1;
             if (index < 0) return;
-            var rowHeight = (double)this.FindResource("RowHeight")!;
+            var rowHeight = RowHeight();
             var target = index * rowHeight - (sv.Viewport.Height - rowHeight) / 2;
             sv.Offset = sv.Offset.WithY(Math.Clamp(target, 0, Math.Max(0, sv.Extent.Height - sv.Viewport.Height)));
         }, Avalonia.Threading.DispatcherPriority.Loaded);

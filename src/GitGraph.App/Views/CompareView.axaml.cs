@@ -188,9 +188,9 @@ public partial class CompareView : UserControl
     private void OnScrolled(TextEditor source, TextEditor other)
     {
         if (_loading) return;
-        UpdateOverviewViewport();
         if (_scrolling != null && _scrolling != source) return;
         _scrolling = source;
+        UpdateOverviewViewport();
         var token = ++_scrollToken;
         var from = source.TextArea.TextView;
         var to = other.TextArea.TextView;

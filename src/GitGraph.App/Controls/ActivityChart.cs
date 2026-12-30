@@ -3,6 +3,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using Avalonia.Styling;
+using GitGraph.App.Services;
 
 namespace GitGraph.App.Controls;
 
@@ -28,7 +31,19 @@ public sealed class ActivityChart : Control
     public static readonly StyledProperty<bool> ShowGridProperty =
         AvaloniaProperty.Register<ActivityChart, bool>(nameof(ShowGrid));
 
+    private static readonly ImmutableDashStyle GridDash = new([3, 3], 0);
+    private static readonly Typeface LabelTypeface = new(FontFamily.Default);
+
     private int _hover = -1;
+    private ThemeVariant? _theme;
+    private IBrush? _strokeSource;
+    private IBrush? _mutedBrush;
+    private IPen? _zeroGridPen, _dashedGridPen;
+    private IBrush? _restDefault, _restDimmed, _hot;
+    private (double Max, ThemeVariant? Theme, double Scale) _gridKey;
+    private FormattedText[]? _gridLabels;
+    private (IReadOnlyList<DateTimeOffset>? Weeks, double Left, double Slot, double Width, ThemeVariant? Theme, double Scale) _monthsKey;
+    private List<(double X, FormattedText Text)> _monthLabels = [];
 
     static ActivityChart()
     {
@@ -37,9 +52,28 @@ public sealed class ActivityChart : Control
 
     public ActivityChart()
     {
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            _theme = null;
+            InvalidateVisual();
+        };
         Background = Brushes.Transparent;
     }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _theme = null;
+        FontScale.Changed += OnFontScaleChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        FontScale.Changed -= OnFontScaleChanged;
+    }
+
+    private void OnFontScaleChanged() => InvalidateVisual();
 
     public IReadOnlyList<int>? Values { get => GetValue(ValuesProperty); set => SetValue(ValuesProperty, value); }
     public double Maximum { get => GetValue(MaximumProperty); set => SetValue(MaximumProperty, value); }
@@ -74,33 +108,89 @@ public sealed class ActivityChart : Control
         return 10 * p;
     }
 
+    private void EnsureThemeResources()
+    {
+        var theme = ActualThemeVariant;
+        if (_theme == theme && ReferenceEquals(_strokeSource, Stroke) && _hot != null) return;
+        _theme = theme;
+        _strokeSource = Stroke;
+        var rule = this.Brush("RuleBrush", Brushes.Gray);
+        _mutedBrush = this.Brush("MutedBrush", Brushes.Gray);
+        _zeroGridPen = new Pen(rule, 1);
+        _dashedGridPen = new Pen(rule, 1, GridDash);
+        var color = (Stroke as ISolidColorBrush)?.Color ?? ((this.Brush("SignalBrush", Brushes.Gray) as ISolidColorBrush)?.Color ?? Colors.Orange);
+        _restDefault = new ImmutableSolidColorBrush(color, 0.85);
+        _restDimmed = new ImmutableSolidColorBrush(color, 0.55);
+        _hot = new ImmutableSolidColorBrush(color);
+        _gridLabels = null;
+        _monthsKey = default;
+    }
+
+    private FormattedText[] GetGridLabels(double max)
+    {
+        var key = (max, ActualThemeVariant, FontScale.Current);
+        if (_gridLabels != null && _gridKey == key) return _gridLabels;
+        _gridKey = key;
+        var size = FontScale.Of(10.5);
+        var muted = _mutedBrush!;
+        _gridLabels =
+        [
+            new FormattedText("0", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelTypeface, size, muted),
+            new FormattedText((0.5 * max).ToString("0.#", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelTypeface, size, muted),
+            new FormattedText(max.ToString("0.#", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelTypeface, size, muted),
+        ];
+        return _gridLabels;
+    }
+
+    private List<(double X, FormattedText Text)> GetMonthLabels(IReadOnlyList<DateTimeOffset> weeks, double left, double slot)
+    {
+        var key = (weeks, left, slot, Bounds.Width, ActualThemeVariant, FontScale.Current);
+        if (_monthsKey == key) return _monthLabels;
+        _monthsKey = key;
+        var size = FontScale.Of(10.5);
+        var muted = _mutedBrush!;
+        var list = new List<(double X, FormattedText Text)>();
+        var lastRight = double.NegativeInfinity;
+        for (var i = 0; i < weeks.Count; i++)
+        {
+            if (i > 0 && weeks[i].Month == weeks[i - 1].Month) continue;
+            var format = weeks[i].Month == 1 || i == 0 ? "MMM yyyy" : "MMM";
+            var text = new FormattedText(weeks[i].ToString(format, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, LabelTypeface, size, muted);
+            var x = Math.Min(left + i * slot, Bounds.Width - text.Width);
+            if (x < lastRight + 12) continue;
+            list.Add((x, text));
+            lastRight = x + text.Width;
+        }
+        _monthLabels = list;
+        return list;
+    }
+
     public override void Render(DrawingContext ctx)
     {
         var values = Values;
         if (values is null || values.Count == 0) return;
         var (left, width, height, slot, max) = Layout();
         if (width <= 0 || height <= 4) return;
+        EnsureThemeResources();
         ctx.FillRectangle(Background ?? Brushes.Transparent, new Rect(Bounds.Size));
 
-        var rule = this.Brush("RuleBrush", Brushes.Gray);
-        var muted = this.Brush("MutedBrush", Brushes.Gray);
-        var typeface = new Typeface(FontFamily.Default);
         if (ShowGrid)
         {
+            var labels = GetGridLabels(max);
             // Gridlines at 0, half and the top, with their values in the gutter.
-            foreach (var f in new[] { 0.0, 0.5, 1.0 })
+            for (var i = 0; i < 3; i++)
             {
+                var f = i * 0.5;
                 var y = Math.Round(height - f * (height - 4)) - 0.5;
-                ctx.DrawLine(new Pen(rule, 1, f == 0 ? null : new DashStyle([3, 3], 0)), new Point(left, y), new Point(left + width, y));
-                var label = new FormattedText((f * max).ToString("0.#", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture,
-                    FlowDirection.LeftToRight, typeface, GitGraph.App.Services.FontScale.Of(10.5), muted);
+                ctx.DrawLine(i == 0 ? _zeroGridPen! : _dashedGridPen!, new Point(left, y), new Point(left + width, y));
+                var label = labels[i];
                 ctx.DrawText(label, new Point(left - 6 - label.Width, y - label.Height / 2));
             }
         }
 
-        var color = (Stroke as ISolidColorBrush)?.Color ?? ((this.Brush("SignalBrush", Brushes.Gray) as ISolidColorBrush)?.Color ?? Colors.Orange);
-        var rest = new SolidColorBrush(color, _hover >= 0 ? 0.55 : 0.85);
-        var hot = new SolidColorBrush(color);
+        var rest = _hover >= 0 ? _restDimmed! : _restDefault!;
+        var hot = _hot!;
         var barWidth = Math.Max(1, slot * (slot > 6 ? 0.68 : 0.8));
         var radius = Math.Min(3, barWidth / 2);
         for (var i = 0; i < values.Count; i++)
@@ -113,25 +203,9 @@ public sealed class ActivityChart : Control
             ctx.DrawRectangle(i == _hover ? hot : rest, null, new RoundedRect(bar, radius, radius, 0, 0));
         }
 
-        if (Weeks is { Count: > 0 } weeks) DrawMonths(ctx, weeks, left, slot, height, typeface, muted);
-    }
-
-    /// <summary>A label at each month's first week, thinned so labels don't collide; January shows the year.</summary>
-    private void DrawMonths(DrawingContext ctx, IReadOnlyList<DateTimeOffset> weeks, double left, double slot, double top,
-        Typeface typeface, IBrush muted)
-    {
-        var lastRight = double.NegativeInfinity;
-        for (var i = 0; i < weeks.Count; i++)
-        {
-            if (i > 0 && weeks[i].Month == weeks[i - 1].Month) continue;
-            var format = weeks[i].Month == 1 || i == 0 ? "MMM yyyy" : "MMM";
-            var text = new FormattedText(weeks[i].ToString(format, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight, typeface, GitGraph.App.Services.FontScale.Of(10.5), muted);
-            var x = Math.Min(left + i * slot, Bounds.Width - text.Width);
-            if (x < lastRight + 12) continue;
-            ctx.DrawText(text, new Point(x, top + 4));
-            lastRight = x + text.Width;
-        }
+        if (Weeks is { Count: > 0 } weeks)
+            foreach (var (x, text) in GetMonthLabels(weeks, left, slot))
+                ctx.DrawText(text, new Point(x, height + 4));
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)

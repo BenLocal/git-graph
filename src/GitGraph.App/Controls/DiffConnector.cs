@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 using GitGraph.Core.Diff;
 
 namespace GitGraph.App.Controls;
@@ -13,6 +14,9 @@ public sealed class DiffConnector : Control
 {
     private DiffPane? _left, _right;
     private IReadOnlyList<DiffBlock> _blocks = [];
+    private ThemeVariant? _theme;
+    private IBrush? _canvas, _addBg, _delBg, _hunkBg;
+    private IPen? _addEdge, _delEdge, _hunkEdge, _signalPen;
 
     public void Attach(DiffPane left, DiffPane right)
     {
@@ -23,7 +27,32 @@ public sealed class DiffConnector : Control
             view.ScrollOffsetChanged += (_, _) => InvalidateVisual();
             view.VisualLinesChanged += (_, _) => InvalidateVisual();
         }
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            _theme = null;
+            InvalidateVisual();
+        };
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _theme = null;
+    }
+
+    private void EnsureThemeResources()
+    {
+        var theme = ActualThemeVariant;
+        if (_theme == theme && _canvas != null) return;
+        _theme = theme;
+        _canvas = this.Brush("CanvasBrush");
+        _addBg = this.Brush("AddBgBrush");
+        _delBg = this.Brush("DelBgBrush");
+        _hunkBg = this.Brush("HunkBgBrush");
+        _addEdge = new Pen(this.Brush("AddFgBrush"), 1);
+        _delEdge = new Pen(this.Brush("DelFgBrush"), 1);
+        _hunkEdge = new Pen(this.Brush("HunkFgBrush"), 1);
+        _signalPen = new Pen(this.Brush("SignalBrush"), 1.5);
     }
 
     public void Load(IReadOnlyList<DiffBlock> blocks)
@@ -35,16 +64,15 @@ public sealed class DiffConnector : Control
     public override void Render(DrawingContext dc)
     {
         if (_left is null || _right is null) return;
+        EnsureThemeResources();
         var width = Bounds.Width;
-        dc.FillRectangle(this.Brush("CanvasBrush"), new Rect(Bounds.Size));
+        dc.FillRectangle(_canvas!, new Rect(Bounds.Size));
         // Each side's text area may sit lower than this strip's top (the editors' padding); measure from there.
         var leftTop = (_left.TextView.TranslatePoint(default, this)?.Y ?? 0) - _left.TextView.VerticalOffset;
         var rightTop = (_right.TextView.TranslatePoint(default, this)?.Y ?? 0) - _right.TextView.VerticalOffset;
         using var clip = dc.PushClip(new Rect(Bounds.Size));
         // A band may cross the viewport even when its two ends are off screen on opposite sides.
         var first = Math.Min(_left.FirstBlockAt(-leftTop), _right.FirstBlockAt(-rightTop));
-        (IBrush Fill, Pen Edge) Style(string fill, string edge) => (this.Brush(fill), new Pen(this.Brush(edge), 1));
-        (IBrush Fill, Pen Edge)? added = null, deleted = null, replaced = null;
         for (var i = first; i < _blocks.Count; i++)
         {
             var b = _blocks[i];
@@ -54,14 +82,14 @@ public sealed class DiffConnector : Control
             if (Math.Max(l2, r2) < 0) continue;
             if (Math.Min(l1, r1) > Bounds.Height) break;
 
-            var style = b.OldCount == 0 ? added ??= Style("AddBgBrush", "AddFgBrush")
-                : b.NewCount == 0 ? deleted ??= Style("DelBgBrush", "DelFgBrush")
-                : replaced ??= Style("HunkBgBrush", "HunkFgBrush");
-            var pen = ReferenceEquals(b, _left.Current) ? new Pen(this.Brush("SignalBrush"), 1.5) : style.Edge;
+            var (fill, edge) = b.OldCount == 0 ? (_addBg!, _addEdge!)
+                : b.NewCount == 0 ? (_delBg!, _delEdge!)
+                : (_hunkBg!, _hunkEdge!);
+            var pen = ReferenceEquals(b, _left.Current) ? _signalPen! : edge;
             // Aligned replacements have straight edges and need no Bezier path.
             if (l1 == r1 && l2 == r2)
             {
-                dc.DrawRectangle(style.Fill, pen, new Rect(0, l1, width, l2 - l1));
+                dc.DrawRectangle(fill, pen, new Rect(0, l1, width, l2 - l1));
                 continue;
             }
             var mid = width / 2;
@@ -74,7 +102,7 @@ public sealed class DiffConnector : Control
                 g.CubicBezierTo(new Point(mid, r2), new Point(mid, l2), new Point(0, l2));
                 g.EndFigure(true);
             }
-            dc.DrawGeometry(style.Fill, pen, band);
+            dc.DrawGeometry(fill, pen, band);
         }
     }
 

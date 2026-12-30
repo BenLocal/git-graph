@@ -3,6 +3,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using Avalonia.Styling;
+using GitGraph.App.Services;
 
 namespace GitGraph.App.Controls;
 
@@ -21,8 +24,20 @@ public sealed class ContributionHeatmap : Control
 
     private const double Cell = 12, Gap = 3, Left = 30, Top = 18, LegendHeight = 24;
     private const int MaxWeeks = 53;
+    private static readonly Typeface LabelTypeface = new(FontFamily.Default);
     private readonly TimeProvider _clock;
     private (int Week, int Day) _hover = (-1, -1);
+    private IReadOnlyDictionary<DateOnly, int>? _stepsDays;
+    private int[] _steps = [1, 1, 1];
+    private ThemeVariant? _theme;
+    private IBrush[]? _shades;
+    private IPen? _hoverPen;
+    private ThemeVariant? _textTheme;
+    private double _textFontScale = -1;
+    private FormattedText? _mon, _wed, _fri, _less, _more;
+    private double _legendWidth;
+    private (DateOnly Start, int Weeks, ThemeVariant? Theme, double Scale) _monthsKey;
+    private List<(double X, FormattedText Text)> _monthLabels = [];
 
     static ContributionHeatmap()
     {
@@ -35,7 +50,38 @@ public sealed class ContributionHeatmap : Control
     public ContributionHeatmap(TimeProvider clock)
     {
         _clock = clock;
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            _theme = null;
+            _textTheme = null;
+            InvalidateVisual();
+        };
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _theme = null;
+        _textTheme = null;
+        FontScale.Changed += OnFontScaleChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        FontScale.Changed -= OnFontScaleChanged;
+    }
+
+    private void OnFontScaleChanged()
+    {
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == DaysProperty) _stepsDays = null;
     }
 
     private DateOnly Today => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
@@ -57,18 +103,40 @@ public sealed class ContributionHeatmap : Control
     protected override Size MeasureOverride(Size availableSize)
     {
         var (start, weeks) = Range();
-        var width = Left + Math.Max(weeks * (Cell + Gap), LegendWidth() + Gap);
-        var labelRight = MonthLabels(start, weeks).Max(label => label.X + label.Text.Width);
+        EnsureStaticText();
+        var width = Left + Math.Max(weeks * (Cell + Gap), _legendWidth + Gap);
+        var labelRight = GetMonthLabels(start, weeks).Max(label => label.X + label.Text.Width);
         return new Size(Math.Max(width, labelRight), Top + 7 * (Cell + Gap) + LegendHeight);
     }
 
-    private FormattedText Text(string text) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-        new Typeface(FontFamily.Default), GitGraph.App.Services.FontScale.Of(10.5), this.Brush("MutedBrush", Brushes.Gray));
+    private FormattedText BuildText(string text, IBrush muted) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+        LabelTypeface, FontScale.Of(10.5), muted);
 
-    private double LegendWidth() => Text("Less").Width + 6 + 5 * (Cell + Gap) - Gap + 6 + Text("More").Width;
-
-    private IEnumerable<(double X, FormattedText Text)> MonthLabels(DateOnly start, int weeks)
+    private void EnsureStaticText()
     {
+        var theme = ActualThemeVariant;
+        var scale = FontScale.Current;
+        if (_textTheme == theme && Math.Abs(_textFontScale - scale) < 0.001 && _less != null) return;
+        _textTheme = theme;
+        _textFontScale = scale;
+        var muted = this.Brush("MutedBrush", Brushes.Gray);
+        _mon = BuildText("Mon", muted);
+        _wed = BuildText("Wed", muted);
+        _fri = BuildText("Fri", muted);
+        _less = BuildText("Less", muted);
+        _more = BuildText("More", muted);
+        _legendWidth = _less.Width + 6 + 5 * (Cell + Gap) - Gap + 6 + _more.Width;
+    }
+
+    private List<(double X, FormattedText Text)> GetMonthLabels(DateOnly start, int weeks)
+    {
+        var theme = ActualThemeVariant;
+        var scale = FontScale.Current;
+        var key = (start, weeks, theme, scale);
+        if (_monthsKey == key) return _monthLabels;
+        _monthsKey = key;
+        var muted = this.Brush("MutedBrush", Brushes.Gray);
+        var list = new List<(double X, FormattedText Text)>();
         var lastLabelRight = double.NegativeInfinity;
         for (var w = 0; w < weeks; w++)
         {
@@ -76,26 +144,38 @@ public sealed class ContributionHeatmap : Control
             if (w != 0 && weekStart.Month == weekStart.AddDays(-7).Month) continue;
             var x = Left + w * (Cell + Gap);
             if (x < lastLabelRight + 6) continue;
-            var label = Text(weekStart.ToString(weekStart.Month == 1 ? "MMM yyyy" : "MMM", CultureInfo.InvariantCulture));
+            var label = BuildText(weekStart.ToString(weekStart.Month == 1 ? "MMM yyyy" : "MMM", CultureInfo.InvariantCulture), muted);
             lastLabelRight = x + label.Width;
-            yield return (x, label);
+            list.Add((x, label));
         }
+        _monthLabels = list;
+        return list;
+    }
+
+    private void EnsureSteps()
+    {
+        if (ReferenceEquals(_stepsDays, Days)) return;
+        _stepsDays = Days;
+        var counts = (Days?.Values ?? []).Where(c => c > 0).OrderBy(c => c).ToList();
+        int Q(double p) => counts.Count == 0 ? 1 : counts[(int)Math.Min(counts.Count - 1, p * counts.Count)];
+        _steps = [Q(0.25), Q(0.5), Q(0.75)];
     }
 
     /// <summary>Five shades: none, then four steps up to the busiest days (quartiles of the days with commits).</summary>
-    private (IBrush[] Shades, int[] Steps) Scale()
+    private void EnsureThemeResources()
     {
+        var theme = ActualThemeVariant;
+        if (_theme == theme && _shades != null) return;
+        _theme = theme;
         // Green, as on a GitHub profile.
         var signal = (this.Brush("PrimaryBrush", Brushes.Gray) as ISolidColorBrush)?.Color ?? Colors.Green;
-        IBrush[] shades =
+        _shades =
         [
             this.Brush("RaisedBrush", Brushes.Gray),
-            new SolidColorBrush(signal, 0.3), new SolidColorBrush(signal, 0.5),
-            new SolidColorBrush(signal, 0.75), new SolidColorBrush(signal, 1),
+            new ImmutableSolidColorBrush(signal, 0.3), new ImmutableSolidColorBrush(signal, 0.5),
+            new ImmutableSolidColorBrush(signal, 0.75), new ImmutableSolidColorBrush(signal, 1),
         ];
-        var counts = (Days?.Values ?? []).Where(c => c > 0).OrderBy(c => c).ToList();
-        int Q(double p) => counts.Count == 0 ? 1 : counts[(int)Math.Min(counts.Count - 1, p * counts.Count)];
-        return (shades, [Q(0.25), Q(0.5), Q(0.75)]);
+        _hoverPen = new Pen(this.Brush("TextBrush", Brushes.Gray), 1.2);
     }
 
     private static int Level(int count, int[] steps) =>
@@ -104,13 +184,18 @@ public sealed class ContributionHeatmap : Control
     public override void Render(DrawingContext ctx)
     {
         var (start, weeks) = Range();
-        var (shades, steps) = Scale();
+        EnsureSteps();
+        EnsureThemeResources();
+        EnsureStaticText();
+        var shades = _shades!;
+        var steps = _steps;
         var today = Today;
 
-        foreach (var (row, name) in new[] { (1, "Mon"), (3, "Wed"), (5, "Fri") })
-            ctx.DrawText(Text(name), new Point(0, Top + row * (Cell + Gap) - 1));
+        ctx.DrawText(_mon!, new Point(0, Top + 1 * (Cell + Gap) - 1));
+        ctx.DrawText(_wed!, new Point(0, Top + 3 * (Cell + Gap) - 1));
+        ctx.DrawText(_fri!, new Point(0, Top + 5 * (Cell + Gap) - 1));
 
-        foreach (var label in MonthLabels(start, weeks))
+        foreach (var label in GetMonthLabels(start, weeks))
             ctx.DrawText(label.Text, new Point(label.X, 0));
 
         for (var w = 0; w < weeks; w++)
@@ -125,20 +210,20 @@ public sealed class ContributionHeatmap : Control
                 var rect = new Rect(x, Top + d * (Cell + Gap), Cell, Cell);
                 ctx.DrawRectangle(shades[Level(count, steps)], null, new RoundedRect(rect, 2.5));
                 if (_hover == (w, d))
-                    ctx.DrawRectangle(null, new Pen(this.Brush("TextBrush", Brushes.Gray), 1.2), new RoundedRect(rect.Deflate(0.6), 2.5));
+                    ctx.DrawRectangle(null, _hoverPen, new RoundedRect(rect.Deflate(0.6), 2.5));
             }
         }
 
         // Short histories need more room for the legend than for the calendar columns.
-        var more = Text("More");
+        var more = _more!;
         var y = Top + 7 * (Cell + Gap) + 6;
-        var right = Left + Math.Max(weeks * (Cell + Gap) - Gap, LegendWidth());
+        var right = Left + Math.Max(weeks * (Cell + Gap) - Gap, _legendWidth);
         var xEnd = right - more.Width;
         ctx.DrawText(more, new Point(xEnd, y - 1));
         var sx = xEnd - 6 - 5 * (Cell + Gap) + Gap;
         for (var i = 0; i < 5; i++)
             ctx.DrawRectangle(shades[i], null, new RoundedRect(new Rect(sx + i * (Cell + Gap), y, Cell, Cell), 2.5));
-        var less = Text("Less");
+        var less = _less!;
         ctx.DrawText(less, new Point(sx - 6 - less.Width, y - 1));
     }
 

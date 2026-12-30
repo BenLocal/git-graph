@@ -78,8 +78,12 @@ public partial class MainWindow : ShadUI.Window, IDialogService
         InitShortcuts();
         TabStrip.AddHandler(PointerWheelChangedEvent, OnTabStripWheel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         TabStrip.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) => UpdateTabOverflow());
+        TabStrip.TemplateApplied += (_, _) => UpdateTabOverflow();
         TabStrip.SizeChanged += (_, _) => UpdateTabOverflow();
-        TabStrip.LayoutUpdated += (_, _) => UpdateTabOverflow();
+        TabStrip.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty) UpdateTabOverflow();
+        };
         TabStrip.SelectionChanged += (_, _) =>
         {
             if (TabStrip.SelectedItem is not { } tab) return;

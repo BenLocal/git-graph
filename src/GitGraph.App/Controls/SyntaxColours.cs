@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Styling;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
@@ -14,7 +16,8 @@ namespace GitGraph.App.Controls;
 /// <param name="spansOf">The spans of a 1-based line number, or null to leave it plain.</param>
 public sealed class SyntaxColours(TextEditor editor, Func<int, SyntaxSpan[]?> spansOf) : DocumentColorizingTransformer
 {
-    private readonly Dictionary<Color, IBrush> _brushes = [];
+    private static readonly ConcurrentDictionary<uint, IBrush> Brushes = new();
+    private static readonly ConcurrentDictionary<(FontFamily Family, FontStyle Style, FontWeight Weight), Typeface> Typefaces = new();
 
     protected override void ColorizeLine(DocumentLine line)
     {
@@ -26,14 +29,16 @@ public sealed class SyntaxColours(TextEditor editor, Func<int, SyntaxSpan[]?> sp
             var end = Math.Min(span.Start + span.Length, line.Length);
             if (end <= start) continue;
             var color = light ? span.Light : span.Dark;
-            if (!_brushes.TryGetValue(color, out var brush)) _brushes[color] = brush = new SolidColorBrush(color);
+            var brush = Brushes.GetOrAdd(color.ToUInt32(), static (_, c) => new ImmutableSolidColorBrush(c), color);
             ChangeLinePart(line.Offset + start, line.Offset + end, e =>
             {
                 e.TextRunProperties.SetForegroundBrush(brush);
                 if (span.Style != FontStyle.Normal || span.Weight != FontWeight.Normal)
                 {
                     var face = e.TextRunProperties.Typeface;
-                    e.TextRunProperties.SetTypeface(new Typeface(face.FontFamily, span.Style, span.Weight));
+                    var typeface = Typefaces.GetOrAdd((face.FontFamily, span.Style, span.Weight),
+                        static k => new Typeface(k.Family, k.Style, k.Weight));
+                    e.TextRunProperties.SetTypeface(typeface);
                 }
             });
         }

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using GitGraph.App.Controls;
 using GitGraph.Core.Git;
 using GitGraph.Core.Graph;
+using Lucide.Avalonia;
 
 namespace GitGraph.App.ViewModels;
 
@@ -182,6 +183,15 @@ public partial class RefBadgeViewModel : ObservableObject
     public bool IsWorktree => Kind == BadgeKind.Worktree;
     public bool IsStash => Kind == BadgeKind.Stash;
     public bool IsBranch => Kind is BadgeKind.Local or BadgeKind.Remote;
+
+    public LucideIconKind IconKind => Kind switch
+    {
+        BadgeKind.Local => LucideIconKind.GitBranch,
+        BadgeKind.Remote => LucideIconKind.Cloud,
+        BadgeKind.Tag => LucideIconKind.Tag,
+        BadgeKind.Worktree => LucideIconKind.FolderTree,
+        _ => LucideIconKind.Archive,
+    };
 
     /// <summary>Remotes whose branch of the same name points here too, shown inside this label.</summary>
     public List<string> Remotes { get; } = [];

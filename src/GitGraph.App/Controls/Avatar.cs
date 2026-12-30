@@ -1,7 +1,10 @@
+using System.Collections.Concurrent;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.Immutable;
+using Avalonia.Styling;
 using GitGraph.App.Services;
 
 namespace GitGraph.App.Controls;
@@ -19,19 +22,39 @@ public sealed class Avatar : Control
     public static readonly StyledProperty<string?> AuthorNameProperty =
         AvaloniaProperty.Register<Avatar, string?>(nameof(AuthorName));
 
+    private static readonly Typeface InitialsTypeface = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
+    private static readonly ConcurrentDictionary<uint, IBrush> ColorBrushes = new();
+
     private Bitmap? _image;
     private FormattedText? _initials;
-    // The identicon's colour and its 5 × 5 cells, from the email.
-    private (Color Color, bool[] Cells)? _identicon;
+    private double _initialsSize;
+    private IBrush? _initialsBrush;
+    // The identicon's brush and its 5 × 5 cells, from the email.
+    private (IBrush Brush, bool[] Cells)? _identicon;
+    private Size _circleSize;
+    private Rect _circleRect;
+    private EllipseGeometry? _circle;
+    private ThemeVariant? _theme;
+    private IBrush? _raisedBrush;
 
     static Avatar()
     {
         AffectsRender<Avatar>(EmailProperty, AuthorNameProperty);
     }
 
+    public Avatar()
+    {
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            _theme = null;
+            InvalidateVisual();
+        };
+    }
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        _theme = null;
         AvatarService.StyleChanged += OnStyleChanged;
     }
 
@@ -66,7 +89,11 @@ public sealed class Avatar : Control
     {
         base.OnPropertyChanged(change);
         if (change.Property == AuthorNameProperty || change.Property == EmailProperty) _initials = null;
-        if (change.Property == EmailProperty) _identicon = null;
+        if (change.Property == EmailProperty)
+        {
+            _identicon = null;
+            _initialsBrush = null;
+        }
         if (change.Property != EmailProperty) return;
         _image = null;
         if (Email is { Length: > 0 } email) _ = LoadAsync(email);
@@ -82,18 +109,36 @@ public sealed class Avatar : Control
         InvalidateVisual();
     }
 
+    private static IBrush CachedBrush(Color color) =>
+        ColorBrushes.GetOrAdd(color.ToUInt32(), static (_, c) => new ImmutableSolidColorBrush(c), color);
+
+    private void EnsureThemeResources()
+    {
+        var theme = ActualThemeVariant;
+        if (_theme == theme) return;
+        _theme = theme;
+        _raisedBrush = this.TryFindResource("RaisedBrush", theme, out var r) && r is IBrush b ? b : null;
+    }
+
     public override void Render(DrawingContext ctx)
     {
         if (string.IsNullOrEmpty(Email)) return;
         var size = Math.Min(Bounds.Width, Bounds.Height);
         if (size <= 0) return;
-        var rect = new Rect((Bounds.Width - size) / 2, (Bounds.Height - size) / 2, size, size);
-        var circle = new EllipseGeometry(rect);
+        if (Bounds.Size != _circleSize || _circle is null)
+        {
+            _circleSize = Bounds.Size;
+            _circleRect = new Rect((Bounds.Width - size) / 2, (Bounds.Height - size) / 2, size, size);
+            _circle = new EllipseGeometry(_circleRect);
+        }
+        EnsureThemeResources();
+        var rect = _circleRect;
+        var circle = _circle;
 
         if (_image is { } image)
         {
             // Robohash robots have transparent backgrounds; a soft disc keeps the avatar round.
-            if (this.TryFindResource("RaisedBrush", ActualThemeVariant, out var r) && r is IBrush disc)
+            if (_raisedBrush is { } disc)
                 ctx.DrawGeometry(disc, null, circle);
             using (ctx.PushGeometryClip(circle))
                 ctx.DrawImage(image, new Rect(image.Size), rect);
@@ -106,10 +151,14 @@ public sealed class Avatar : Control
             return;
         }
 
-        ctx.DrawGeometry(new SolidColorBrush(ColorFor(Email)), null, circle);
-        _initials ??= new FormattedText(Initials(AuthorName, Email), System.Globalization.CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold),
-            size * 0.42, Brushes.White);
+        _initialsBrush ??= CachedBrush(ColorFor(Email));
+        ctx.DrawGeometry(_initialsBrush, null, circle);
+        if (_initials is null || Math.Abs(_initialsSize - size) > 0.01)
+        {
+            _initialsSize = size;
+            _initials = new FormattedText(Initials(AuthorName, Email), System.Globalization.CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight, InitialsTypeface, size * 0.42, Brushes.White);
+        }
         ctx.DrawText(_initials, new Point(rect.Center.X - _initials.Width / 2, rect.Center.Y - _initials.Height / 2));
     }
 
@@ -128,14 +177,13 @@ public sealed class Avatar : Control
                 var (col, row) = (i / 5, i % 5);
                 cells[row * 5 + col] = cells[row * 5 + 4 - col] = (hash[2 + i / 8] >> (i % 8) & 1) == 1;
             }
-            _identicon = (HslColor.ToRgb((hash[0] << 8 | hash[1]) % 360, 0.55, 0.52), cells);
+            _identicon = (CachedBrush(HslColor.ToRgb((hash[0] << 8 | hash[1]) % 360, 0.55, 0.52)), cells);
         }
-        var (color, on) = _identicon.Value;
-        ctx.DrawGeometry(this.Brush("RaisedBrush", Brushes.LightGray), null, circle);
+        var (brush, on) = _identicon.Value;
+        ctx.DrawGeometry(_raisedBrush ?? Brushes.LightGray, null, circle);
         // Inset so the corner cells stay inside the circle.
         var cell = rect.Width * 0.64 / 5;
         var origin = rect.Center - new Point(cell * 2.5, cell * 2.5);
-        var brush = new SolidColorBrush(color);
         for (var i = 0; i < 25; i++)
             if (on[i]) ctx.FillRectangle(brush, new Rect(origin.X + i % 5 * cell, origin.Y + i / 5 * cell, cell + 0.5, cell + 0.5));
     }

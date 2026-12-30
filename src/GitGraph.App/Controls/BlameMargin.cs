@@ -3,8 +3,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Styling;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
+using GitGraph.App.Services;
 using GitGraph.App.ViewModels;
 
 namespace GitGraph.App.Controls;
@@ -17,32 +19,85 @@ public sealed class BlameMargin : AbstractMargin
 {
     private const double MarginWidth = 280;
     private readonly Action<BlameRowViewModel> _onClick;
+    private readonly Dictionary<int, (FormattedText? Meta, FormattedText Summary)> _textCache = [];
     private IReadOnlyList<BlameRowViewModel> _rows = [];
     private BlameRowViewModel? _hovered;
+    private ThemeVariant? _theme;
+    private IPen? _rulePen;
+    private IBrush? _textBrush, _mutedBrush;
+    private Typeface _typeface;
+    private double _cachedWidth = -1;
+    private double _cachedFontScale = -1;
 
     public BlameMargin(Action<BlameRowViewModel> onClick)
     {
         _onClick = onClick;
         Width = MarginWidth;
         Cursor = new Cursor(StandardCursorType.Hand);
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            _theme = null;
+            _textCache.Clear();
+            InvalidateVisual();
+        };
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _theme = null;
+        FontScale.Changed += OnFontScaleChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        FontScale.Changed -= OnFontScaleChanged;
+    }
+
+    private void OnFontScaleChanged()
+    {
+        _textCache.Clear();
+        InvalidateVisual();
     }
 
     public void SetRows(IReadOnlyList<BlameRowViewModel> rows)
     {
         _rows = rows;
+        _textCache.Clear();
         InvalidateVisual();
     }
 
     protected override Size MeasureOverride(Size availableSize) => new(MarginWidth, 0);
 
+    private void EnsureResources()
+    {
+        var theme = ActualThemeVariant;
+        if (_theme != theme || _rulePen is null)
+        {
+            _theme = theme;
+            _rulePen = new Pen(BrushOf("RuleBrush", Brushes.Gray), 1);
+            _textBrush = BrushOf("TextBrush", Brushes.White);
+            _mutedBrush = BrushOf("MutedBrush", Brushes.Gray);
+            _typeface = new Typeface(FontFamilyOf());
+            _textCache.Clear();
+        }
+        if (Math.Abs(_cachedWidth - Bounds.Width) > 0.1 || Math.Abs(_cachedFontScale - FontScale.Current) > 0.001)
+        {
+            _cachedWidth = Bounds.Width;
+            _cachedFontScale = FontScale.Current;
+            _textCache.Clear();
+        }
+    }
+
     public override void Render(DrawingContext context)
     {
         if (TextView is not { VisualLinesValid: true } view || _rows.Count == 0) return;
+        EnsureResources();
 
-        var rulePen = new Pen(BrushOf("RuleBrush", Brushes.Gray), 1);
-        var textBrush = BrushOf("TextBrush", Brushes.White);
-        var mutedBrush = BrushOf("MutedBrush", Brushes.Gray);
-        var typeface = new Typeface(FontFamilyOf());
+        var rulePen = _rulePen!;
+        var textBrush = _textBrush!;
+        var mutedBrush = _mutedBrush!;
 
         foreach (var line in view.VisualLines)
         {
@@ -57,20 +112,27 @@ public sealed class BlameMargin : AbstractMargin
 
             if (!row.IsBlockStart) continue;
 
-            var meta = new FormattedText(row.Meta, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 11.5, mutedBrush);
-            var metaWidth = row.Meta.Length > 0 ? meta.Width + 10 : 0;
-            var summaryMax = Math.Max(40, Bounds.Width - 22 - metaWidth);
-            var summary = new FormattedText(row.Summary, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 12, textBrush)
+            if (!_textCache.TryGetValue(index, out var entry))
             {
-                MaxTextWidth = summaryMax,
-                MaxLineCount = 1,
-                Trimming = TextTrimming.CharacterEllipsis,
-            };
+                var meta = row.Meta.Length > 0
+                    ? new FormattedText(row.Meta, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _typeface, 11.5, mutedBrush)
+                    : null;
+                var metaWidth = meta != null ? meta.Width + 10 : 0;
+                var summaryMax = Math.Max(40, Bounds.Width - 22 - metaWidth);
+                var summary = new FormattedText(row.Summary, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _typeface, 12, textBrush)
+                {
+                    MaxTextWidth = summaryMax,
+                    MaxLineCount = 1,
+                    Trimming = TextTrimming.CharacterEllipsis,
+                };
+                entry = (meta, summary);
+                _textCache[index] = entry;
+            }
 
-            var ty = y + (h - summary.Height) / 2;
-            context.DrawText(summary, new Point(12, ty));
-            if (row.Meta.Length > 0)
-                context.DrawText(meta, new Point(Bounds.Width - 10 - meta.Width, y + (h - meta.Height) / 2));
+            var ty = y + (h - entry.Summary.Height) / 2;
+            context.DrawText(entry.Summary, new Point(12, ty));
+            if (entry.Meta is { } m)
+                context.DrawText(m, new Point(Bounds.Width - 10 - m.Width, y + (h - m.Height) / 2));
         }
 
         context.DrawLine(rulePen, new Point(Bounds.Width - 0.5, 0), new Point(Bounds.Width - 0.5, Bounds.Height));

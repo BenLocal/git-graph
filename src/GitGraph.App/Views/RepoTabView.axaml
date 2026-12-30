@@ -271,13 +271,7 @@
                                     ToolTip.Tip="{Binding Tooltip}" ContextFlyout="{StaticResource RefMenu}">
                               <StackPanel Orientation="Horizontal">
                                 <Border Classes="refblock">
-                                  <Panel>
-                                    <LucideIcon Kind="GitBranch" IsVisible="{Binding IsLocal}" />
-                                    <LucideIcon Kind="Cloud" IsVisible="{Binding IsRemote}" />
-                                    <LucideIcon Kind="Tag" IsVisible="{Binding IsTag}" />
-                                    <LucideIcon Kind="FolderTree" IsVisible="{Binding IsWorktree}" />
-                                    <LucideIcon Kind="Archive" IsVisible="{Binding IsStash}" />
-                                  </Panel>
+                                  <LucideIcon Kind="{Binding IconKind}" />
                                 </Border>
                                 <TextBlock Classes="name" Text="{Binding Text}" Margin="5,0,5,0" />
                                 <!-- Remotes with the same branch on this commit: "main │ origin" -->
